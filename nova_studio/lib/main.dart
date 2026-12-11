@@ -589,6 +589,23 @@ class _NovaEditorState extends State<NovaEditor> {
     setState(() {
       loadingMedia = true;
       renderError = null;
+      source = null;
+      result = null;
+      brightness = 0;
+      contrast = 1;
+      saturation = 1;
+      hue = 0;
+      blur = 0;
+      rotation = 0;
+      flipped = false;
+      cropRatio = "حر";
+      filter = "طبيعي";
+      overlayText = "";
+      textColor = Colors.white;
+      textSize = 48;
+      trimStart = 0;
+      trimEnd = 0;
+      playingTrim = false;
     });
     try {
       selected = XFile(project.path, name: project.name);
@@ -775,47 +792,56 @@ class _NovaEditorState extends State<NovaEditor> {
 
   Future<void> exportImage() async {
     if (result == null) return message("اختر صورة أولًا");
-    var export = result!.clone();
-    if (overlayText.trim().isNotEmpty) {
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: overlayText,
-          style: TextStyle(
-            fontSize: textSize * export.width / 360,
-            color: textColor,
-            fontWeight: FontWeight.w800,
-            shadows: const [
-              Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3)),
-            ],
+    if (exporting) return;
+    setState(() => exporting = true);
+    ui.Image? overlay;
+    try {
+      var export = result!.clone();
+      if (overlayText.trim().isNotEmpty) {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        final textPainter = TextPainter(
+          text: TextSpan(
+            text: overlayText,
+            style: TextStyle(
+              fontSize: textSize * export.width / 360,
+              color: textColor,
+              fontWeight: FontWeight.w800,
+              shadows: const [
+                Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3)),
+              ],
+            ),
           ),
-        ),
-        textDirection: TextDirection.rtl,
-        textAlign: TextAlign.center,
-        maxLines: 3,
-      )..layout(maxWidth: export.width * 0.88);
-      textPainter.paint(
-        canvas,
-        Offset(
-          (export.width - textPainter.width) / 2,
-          export.height * 0.82 - textPainter.height / 2,
-        ),
-      );
-      final overlay = await recorder.endRecording().toImage(export.width, export.height);
-      final png = await overlay.toByteData(format: ui.ImageByteFormat.png);
-      if (png != null) {
-        final layer = img.decodePng(png.buffer.asUint8List());
-        if (layer != null) export = img.compositeImage(export, layer);
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.center,
+          maxLines: 3,
+        )..layout(maxWidth: export.width * 0.88);
+        textPainter.paint(
+          canvas,
+          Offset(
+            (export.width - textPainter.width) / 2,
+            export.height * 0.82 - textPainter.height / 2,
+          ),
+        );
+        overlay = await recorder.endRecording().toImage(export.width, export.height);
+        final png = await overlay.toByteData(format: ui.ImageByteFormat.png);
+        if (png != null) {
+          final layer = img.decodePng(png.buffer.asUint8List());
+          if (layer != null) export = img.compositeImage(export, layer);
+        }
       }
-      overlay.dispose();
+      final bytes = Uint8List.fromList(img.encodePng(export));
+      final directory = await getApplicationDocumentsDirectory();
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final file = File("${directory.path}/nova_$stamp.png");
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
+    } on Exception catch (error) {
+      if (mounted) message("تعذر تصدير الصورة: $error");
+    } finally {
+      overlay?.dispose();
+      if (mounted) setState(() => exporting = false);
     }
-    final bytes = Uint8List.fromList(img.encodePng(export));
-    final directory = await getApplicationDocumentsDirectory();
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final file = File("${directory.path}/nova_$stamp.png");
-    await file.writeAsBytes(bytes);
-    await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
   }
 
   Future<void> exportVideo() async {
