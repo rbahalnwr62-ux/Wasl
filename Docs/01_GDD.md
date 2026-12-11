@@ -45,6 +45,12 @@ Target session length: 20 to 60 minutes, with no forced sequence.
 | Save and load | Versioned save system | Planned |
 | Weather and time | Day/night, sandstorm, rain | Planned |
 
+## 4.1 First Playable Vertical Slice
+
+The approved first playable slice targets Android and covers one compact, fictionalized Khartoum-inspired district. It includes one player character, one drivable vehicle, a small NPC population, Arabic/English HUD, and one delivery mission across a river bridge. This is a prototype scope, not the complete game's v1.0.0 scope or a change to the full game's Windows PC target.
+
+All characters are fictional. The district is a blockout until geographic sources, licenses, and cultural review are complete. Visual fidelity depends on original or properly licensed assets; engine primitives are temporary placeholders.
+
 ## 5. Map Scope
 
 - L0 geographic skeleton: terrain, rivers, roads, boundaries, city footprints.

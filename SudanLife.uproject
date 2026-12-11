@@ -2,12 +2,18 @@
   "FileVersion": 3,
   "EngineAssociation": "5.6",
   "Category": "Games",
-  "Description": "SUDAN LIFE open-world game project",
+  "Description": "SUDAN LIFE Android vertical-slice prototype",
   "Modules": [
     {
       "Name": "SudanLife",
       "Type": "Runtime",
       "LoadingPhase": "Default"
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EnhancedInput",
+      "Enabled": true
     }
   ]
 }

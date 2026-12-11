@@ -5,7 +5,7 @@
 
 ## Engine
 
-Use Unreal Engine 5.x on Windows PC. The exact stable release and feature support are selected and recorded at Milestone 2.
+Use Unreal Engine 5.x. The complete game's v1 target remains Windows PC; the approved first playable vertical slice targets Android. The project scaffold currently references UE 5.6, which must be confirmed against the installed stable engine and its Android SDK/NDK requirements before packaging.
 
 ## Languages
 
@@ -36,6 +36,10 @@ Targets are planning values, not measured claims:
 |---|---|---|
 | Average frame time | <= 33 ms | <= 16.7 ms |
 | 1% worst frame time | <= 40 ms | <= 22 ms |
+
+Android slice performance is not yet measured. Select reference devices and define mobile frame-time, memory, and thermal targets before claiming optimization or release readiness. The Android renderer disables Lumen and virtual shadow maps for the mobile blockout.
+
+The current vertical-slice vehicle is a simple kinematic blockout pawn used to establish the drive/interact loop. It is not the production Chaos Vehicles implementation; the Chaos plugin and wheel/physics asset setup still require an Unreal build and handling validation.
 
 ## Simulation Tiers
 

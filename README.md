@@ -2,7 +2,7 @@
 
 An original open-world action-adventure design and technical specification set in a fictional, present-day-inspired Sudan.
 
-The repository contains draft design documents, an Unreal Engine source scaffold, and a small playable Android prototype. The open-world Unreal game is not yet implemented.
+The repository contains draft design documents and the source for an early Unreal Engine Android vertical slice. This is not the complete open-world game or its v1.0.0 release.
 
 ## Documentation
 
@@ -21,24 +21,14 @@ The repository contains draft design documents, an Unreal Engine source scaffold
 
 ## Project Status
 
-**Design documents:** Draft v0.1, pending review.
+**First playable slice:** one compact district, a player character, one vehicle, a few NPC placeholders, and one delivery mission.
 
-The Android prototype implements one short delivery loop with touch movement and a stylized, fictionalized Khartoum-inspired map. It is not a realistic 3D open-world build, and the map is not based on verified geographic data.
+The current C++ scene uses engine primitives as blockout art. The fictional characters and district are not realistic production assets or verified representations of Khartoum.
 
 ## Unreal Engine Project
 
-The source scaffold is located in `SudanLife.uproject` and `Source/`. It defines the Milestone 2 module boundaries, build targets, and base configuration.
+The project is configured for UE 5.6 and Android ARM64. Gameplay source is in `Source/SudanLife/`; the game mode generates a small district, mission markers, touch controls, a placeholder player, a simple prototype vehicle, and ambient character placeholders. The vehicle movement is provisional and is not the final Chaos Vehicles implementation.
 
-An Unreal Editor installation is required to generate project files and compile the project. The exact installed UE 5.x version must be recorded in `Config/DefaultEngine.ini` and `Docs/PluginStatus.md` before production starts.
+**No Unreal APK is currently available.** The tracked `build/SudanLife.apk` is a legacy 2D Android experiment and is not the Unreal game. Unreal Editor and the matching Android SDK/NDK are not installed in the current build environment, so the new C++ source has not yet been compiled or run. Install UE 5.6 with Android support, open `SudanLife.uproject`, build for Android ARM64, and verify on a physical device before distributing.
 
-## Android Playable Prototype
-
-Version **0.1.0** is an early playable prototype, not the game's v1.0.0 release. Use the left virtual stick to move, pick up a parcel at the Omdurman market, cross the river bridge, and deliver it to the Khartoum café. Tap the Arabic **تفاعل** button near a mission marker to interact.
-
-Build it with:
-
-```sh
-./Tools/build_apk.sh
-```
-
-The output is `build/SudanLife.apk`. The build script requires a Java JDK and Android SDK Platform 23/build tools. The APK is debug-signed; distribution signing is not configured.
+High-quality character, vehicle, and environment art still requires original or properly licensed assets and cultural review. GTA assets, branding, maps, characters, and missions are not used.

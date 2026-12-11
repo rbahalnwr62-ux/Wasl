@@ -7,13 +7,15 @@
 
 Eleven milestones follow the specification. Each milestone has exit criteria and an approval gate. Durations depend on team size and budget, which are not yet confirmed.
 
+The approved first implementation is an Android vertical slice in Unreal Engine 5: one compact district, one fictional player character, one vehicle, a small NPC population, and one delivery mission. It does not complete or replace the full Windows PC v1 roadmap.
+
 ## Milestones
 
 | Milestone | Deliverable |
 |---|---|
 | 1 | Design documents |
-| 2 | Unreal Engine project setup |
-| 3 | Playable character and camera |
+| 2 | Unreal Engine project setup, including Android packaging/toolchain spike for the vertical slice |
+| 3 | Playable character, mobile camera/input, and first Android vertical slice |
 | 4 | First playable Khartoum district |
 | 5 | Vehicle driving and traffic |
 | 6 | NPCs and interactive buildings |

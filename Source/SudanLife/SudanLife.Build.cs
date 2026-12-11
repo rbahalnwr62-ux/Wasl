@@ -12,11 +12,8 @@ public class SudanLife : ModuleRules
             "CoreUObject",
             "Engine",
             "InputCore",
-            "EnhancedInput"
-        });
-
-        PrivateDependencyModuleNames.AddRange(new[]
-        {
+            "EnhancedInput",
+            "UMG",
             "Slate",
             "SlateCore"
         });
