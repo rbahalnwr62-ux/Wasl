@@ -24,8 +24,6 @@ javac \
   -S "$ROOT/android/app/src/main/res" \
   -F "$WORK/SudanLife-unsigned.apk"
 
-(cd "$WORK" && "$BUILD_TOOLS/aapt" add -f "$WORK/SudanLife-unsigned.apk" classes.dex)
-"$BUILD_TOOLS/aapt" remove "$WORK/SudanLife-unsigned.apk" classes.dex
 (cd "$WORK" && zip -0 -q "$WORK/SudanLife-unsigned.apk" classes.dex)
 
 "$BUILD_TOOLS/zipalign" -f 4 \

@@ -2,7 +2,7 @@
 
 An original open-world action-adventure design and technical specification set in a fictional, present-day-inspired Sudan.
 
-This repository currently contains the Milestone 1 design documents. The Unreal Engine project and gameplay systems have not been implemented yet.
+The repository contains draft design documents, an Unreal Engine source scaffold, and a small playable Android prototype. The open-world Unreal game is not yet implemented.
 
 ## Documentation
 
@@ -21,9 +21,9 @@ This repository currently contains the Milestone 1 design documents. The Unreal 
 
 ## Project Status
 
-**Milestone 1 - Design Documents:** in progress.
+**Design documents:** Draft v0.1, pending review.
 
-The specifications are drafts pending review and approval. No gameplay systems or production assets are implemented.
+The Android prototype implements one short delivery loop with touch movement and a stylized, fictionalized Khartoum-inspired map. It is not a realistic 3D open-world build, and the map is not based on verified geographic data.
 
 ## Unreal Engine Project
 
@@ -31,12 +31,14 @@ The source scaffold is located in `SudanLife.uproject` and `Source/`. It defines
 
 An Unreal Editor installation is required to generate project files and compile the project. The exact installed UE 5.x version must be recorded in `Config/DefaultEngine.ini` and `Docs/PluginStatus.md` before production starts.
 
-## Android APK
+## Android Playable Prototype
 
-The repository includes a standalone Android launcher for the first deliverable. Build it with:
+Version **0.1.0** is an early playable prototype, not the game's v1.0.0 release. Use the left virtual stick to move, pick up a parcel at the Omdurman market, cross the river bridge, and deliver it to the Khartoum café. Tap the Arabic **تفاعل** button near a mission marker to interact.
+
+Build it with:
 
 ```sh
 ./Tools/build_apk.sh
 ```
 
-The output is `build/SudanLife.apk`.
+The output is `build/SudanLife.apk`. The build script requires a Java JDK and Android SDK Platform 23/build tools. The APK is debug-signed; distribution signing is not configured.
