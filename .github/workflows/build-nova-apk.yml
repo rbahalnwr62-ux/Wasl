@@ -32,6 +32,13 @@ jobs:
         working-directory: nova_studio
         run: flutter pub get
 
+      - name: Generate app branding
+        working-directory: nova_studio
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+          sed -i 's/android:label="nova_studio"/android:label="NOVA Studio"/' android/app/src/main/AndroidManifest.xml
+
       - name: Analyze
         working-directory: nova_studio
         run: flutter analyze --no-fatal-infos

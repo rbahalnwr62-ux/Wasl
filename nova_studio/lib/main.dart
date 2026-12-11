@@ -1,12 +1,16 @@
+import "dart:async";
+import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
+import "dart:ui" as ui;
 
 import "package:flutter/material.dart";
 import "package:image/image.dart" as img;
 import "package:image_picker/image_picker.dart";
 import "package:path_provider/path_provider.dart";
 import "package:share_plus/share_plus.dart";
-import "package:video_player/video_player.dart";
+import "package:shared_preferences/shared_preferences.dart";
+import "package:video_trimmer/video_trimmer.dart";
 
 void main() => runApp(const NovaApp());
 
@@ -24,16 +28,515 @@ class NovaApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xff090a0d),
         colorScheme: const ColorScheme.dark(
           primary: Color(0xff9182ff),
-          surface: const Color(0xff111318),
+          surface: Color(0xff111318),
         ),
       ),
-      home: const NovaEditor(),
+      home: const NovaHome(),
     );
   }
 }
 
+class _ProjectRecord {
+  const _ProjectRecord({
+    required this.path,
+    required this.name,
+    required this.isVideo,
+    required this.savedAt,
+  });
+
+  final String path;
+  final String name;
+  final bool isVideo;
+  final int savedAt;
+
+  Map<String, Object> toJson() => {
+        "path": path,
+        "name": name,
+        "isVideo": isVideo,
+        "savedAt": savedAt,
+      };
+
+  factory _ProjectRecord.fromJson(Map<String, dynamic> json) => _ProjectRecord(
+        path: json["path"] as String,
+        name: json["name"] as String,
+        isVideo: json["isVideo"] as bool,
+        savedAt: json["savedAt"] as int,
+      );
+}
+
+class _ProjectStore {
+  static const _recentKey = "nova.recent.v1";
+
+  Future<List<_ProjectRecord>> readRecent() async {
+    final preferences = await SharedPreferences.getInstance();
+    final encoded = preferences.getString(_recentKey);
+    if (encoded == null) return [];
+    try {
+      final values = jsonDecode(encoded) as List<dynamic>;
+      return values
+          .map((value) =>
+              _ProjectRecord.fromJson(value as Map<String, dynamic>))
+          .where((project) => File(project.path).existsSync())
+          .toList();
+    } on FormatException {
+      return [];
+    } on TypeError {
+      return [];
+    }
+  }
+
+  Future<_ProjectRecord> importFile(XFile file, bool isVideo) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final projectDirectory =
+        Directory("${directory.path}${Platform.pathSeparator}nova_projects");
+    await projectDirectory.create(recursive: true);
+    final originalName = file.name;
+    final suffix = originalName.contains(".")
+        ? originalName.substring(originalName.lastIndexOf("."))
+        : (isVideo ? ".mp4" : ".jpg");
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final safeName = originalName
+        .replaceAll(RegExp(r"[^\p{L}\p{N}._-]", unicode: true), "_");
+    final destination = File(
+      "${projectDirectory.path}${Platform.pathSeparator}$stamp-$safeName",
+    );
+    if (await File(file.path).exists()) {
+      await File(file.path).copy(destination.path);
+    } else {
+      await destination.writeAsBytes(await file.readAsBytes());
+    }
+    return _ProjectRecord(
+      path: destination.path,
+      name: safeName.isEmpty ? "nova_$stamp$suffix" : safeName,
+      isVideo: isVideo,
+      savedAt: stamp,
+    );
+  }
+
+  Future<void> remember(_ProjectRecord record) async {
+    final preferences = await SharedPreferences.getInstance();
+    final entries = await readRecent();
+    entries.removeWhere((item) => item.path == record.path);
+    entries.insert(0, record);
+    final json = jsonEncode(entries.take(12).map((item) => item.toJson()).toList());
+    await preferences.setString(_recentKey, json);
+  }
+}
+
+class NovaHome extends StatefulWidget {
+  const NovaHome({super.key});
+
+  @override
+  State<NovaHome> createState() => _NovaHomeState();
+}
+
+class _NovaHomeState extends State<NovaHome> {
+  final _picker = ImagePicker();
+  final _store = _ProjectStore();
+  List<_ProjectRecord> _recent = [];
+  int _tab = 0;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecent();
+  }
+
+  Future<void> _loadRecent() async {
+    final projects = await _store.readRecent();
+    if (!mounted) return;
+    setState(() {
+      _recent = projects;
+      _loading = false;
+    });
+  }
+
+  Future<void> _createProject(bool isVideo) async {
+    try {
+      final file = isVideo
+          ? await _picker.pickVideo(source: ImageSource.gallery)
+          : await _picker.pickImage(source: ImageSource.gallery);
+      if (file == null || !mounted) return;
+      final record = await _store.importFile(file, isVideo);
+      await _store.remember(record);
+      if (!mounted) return;
+      setState(() => _recent = [record, ..._recent.where((item) => item.path != record.path)]);
+      await _openProject(record);
+    } on Exception catch (error) {
+      _showMessage("تعذر استيراد الملف: $error");
+    }
+  }
+
+  Future<void> _openProject(_ProjectRecord project) async {
+    if (!File(project.path).existsSync()) {
+      _showMessage("الملف الأصلي لم يعد موجودًا على الجهاز");
+      await _loadRecent();
+      return;
+    }
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 320),
+        pageBuilder: (context, animation, secondaryAnimation) => NovaEditor(
+          project: project,
+          onProjectImported: (entry) {
+            _store.remember(entry);
+            if (mounted) setState(() => _recent = [entry, ..._recent.where((item) => item.path != entry.path)]);
+          },
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curve = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+          return FadeTransition(
+            opacity: curve,
+            child: SlideTransition(
+              position: Tween<Offset>(begin: const Offset(0.04, 0), end: Offset.zero)
+                  .animate(curve),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted) _loadRecent();
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: _tab == 0 ? _homePage() : _tab == 1 ? _projectsPage() : _settingsPage(),
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (index) => setState(() => _tab = index),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: "الرئيسية"),
+            NavigationDestination(icon: Icon(Icons.folder_open_outlined), selectedIcon: Icon(Icons.folder_rounded), label: "مشاريعي"),
+            NavigationDestination(icon: Icon(Icons.tune_rounded), selectedIcon: Icon(Icons.tune), label: "الإعدادات"),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _homePage() => CustomScrollView(
+        key: const ValueKey("home"),
+        slivers: [
+          SliverToBoxAdapter(child: _homeHeader()),
+          SliverToBoxAdapter(child: _heroCard()),
+          SliverToBoxAdapter(child: _sectionHeader("ابدأ مشروعًا جديدًا", "اختر نوع الوسائط")),
+          SliverToBoxAdapter(child: _createCards()),
+          SliverToBoxAdapter(child: _sectionHeader("تابع من حيث توقفت", "المشاريع الأخيرة")),
+          SliverToBoxAdapter(child: _recentStrip()),
+          SliverToBoxAdapter(child: _featureGrid()),
+          const SliverToBoxAdapter(child: SizedBox(height: 22)),
+        ],
+      );
+
+  Widget _homeHeader() => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+        child: Row(
+          children: [
+            const _NovaLogo(size: 42),
+            const SizedBox(width: 11),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("NOVA", style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2)),
+                  Text("استوديو الإبداع", style: TextStyle(color: Color(0xff9397a5), fontSize: 10)),
+                ],
+              ),
+            ),
+            IconButton(onPressed: () => setState(() => _tab = 2), icon: const Icon(Icons.settings_outlined)),
+            const CircleAvatar(radius: 17, backgroundColor: Color(0xff242333), child: Icon(Icons.person_outline, size: 18)),
+          ],
+        ),
+      );
+
+  Widget _heroCard() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Container(
+          height: 190,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xff38345c), Color(0xff171822), Color(0xff111318)],
+            ),
+            border: Border.all(color: const Color(0xff8172ef).withValues(alpha: 0.24)),
+          ),
+          child: Stack(
+            children: [
+              Positioned(left: -30, top: -60, child: Container(width: 200, height: 200, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xff927fff).withValues(alpha: 0.08)))),
+              Padding(
+                padding: const EdgeInsets.all(21),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.auto_awesome, color: Color(0xffc2b9ff), size: 16),
+                        SizedBox(width: 6),
+                        Text("مساحتك الإبداعية", style: TextStyle(color: Color(0xffc7c1f3), fontSize: 11)),
+                      ],
+                    ),
+                    const Spacer(),
+                    const Text("حوّل لحظاتك\nإلى حكاية.", style: TextStyle(fontSize: 27, height: 1.24, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    const Text("صور أجمل. فيديوهات تحكي.", style: TextStyle(color: Color(0xffb3b0c4), fontSize: 11)),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () => _createProject(false),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [Text("ابدأ التحرير"), SizedBox(width: 9), Icon(Icons.arrow_back_rounded, size: 16)]),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(left: 23, top: 24, child: Icon(Icons.auto_fix_high_rounded, size: 48, color: const Color(0xffc4baff).withValues(alpha: 0.72))),
+            ],
+          ),
+        ),
+      );
+
+  Widget _sectionHeader(String title, String subtitle) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700))),
+            Text(subtitle, style: const TextStyle(fontSize: 9, color: Color(0xff858a97))),
+          ],
+        ),
+      );
+
+  Widget _createCards() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Row(
+          children: [
+            Expanded(child: _CreateCard(icon: Icons.image_outlined, title: "تحرير صورة", detail: "فلاتر • نص • تحسين", tint: const Color(0xff8878fa), onTap: () => _createProject(false))),
+            const SizedBox(width: 10),
+            Expanded(child: _CreateCard(icon: Icons.movie_creation_outlined, title: "تحرير فيديو", detail: "قص • معاينة • حفظ", tint: const Color(0xff51cdbf), onTap: () => _createProject(true))),
+          ],
+        ),
+      );
+
+  Widget _recentStrip() {
+    if (_loading) return const SizedBox(height: 82, child: Center(child: CircularProgressIndicator()));
+    if (_recent.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Container(
+          height: 84,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: const Color(0xff111318), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xff252833))),
+          child: const Text("ستظهر أعمالك هنا بعد أول مشروع", style: TextStyle(color: Color(0xff858a97), fontSize: 11)),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 112,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        scrollDirection: Axis.horizontal,
+        itemCount: _recent.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 9),
+        itemBuilder: (context, index) {
+          final project = _recent[index];
+          return InkWell(
+            onTap: () => _openProject(project),
+            borderRadius: BorderRadius.circular(15),
+            child: Container(
+              width: 178,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(color: const Color(0xff15171e), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xff292c36))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(project.isVideo ? Icons.movie_outlined : Icons.image_outlined, color: project.isVideo ? const Color(0xff61d4c7) : const Color(0xffa497ff)),
+                  Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+                  Text(_relativeDate(project.savedAt), style: const TextStyle(fontSize: 9, color: Color(0xff858a97))),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _featureGrid() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Column(
+          children: [
+            _FeatureRow(icon: Icons.offline_bolt_outlined, title: "خصوصية أولًا", detail: "ملفاتك تبقى على جهازك"),
+            _FeatureRow(icon: Icons.high_quality_outlined, title: "تصدير واضح", detail: "احفظ وشارك بجودة عالية"),
+            _FeatureRow(icon: Icons.touch_app_outlined, title: "مصمم للموبايل", detail: "تحكم سهل بيد واحدة"),
+          ],
+        ),
+      );
+
+  Widget _projectsPage() => CustomScrollView(
+        key: const ValueKey("projects"),
+        slivers: [
+          SliverToBoxAdapter(child: _homeHeader()),
+          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 16), child: Text("مشاريعي", style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)))),
+          if (_recent.isEmpty)
+            const SliverFillRemaining(child: Center(child: Text("ابدأ مشروعًا جديدًا لتجده هنا", style: TextStyle(color: Color(0xff969ba8)))))
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              sliver: SliverList.separated(
+                itemCount: _recent.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 9),
+                itemBuilder: (context, index) {
+                  final project = _recent[index];
+                  return ListTile(
+                    tileColor: const Color(0xff14161c),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    leading: Icon(project.isVideo ? Icons.movie_outlined : Icons.image_outlined, color: const Color(0xff9a8cff)),
+                    title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(_relativeDate(project.savedAt)),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => _openProject(project),
+                  );
+                },
+              ),
+            ),
+        ],
+      );
+
+  Widget _settingsPage() => ListView(
+        key: const ValueKey("settings"),
+        padding: const EdgeInsets.all(20),
+        children: [
+          _homeHeader(),
+          const Text("الإعدادات", style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 18),
+          const ListTile(leading: Icon(Icons.lock_outline), title: Text("خصوصية الملفات"), subtitle: Text("تتم معالجة الوسائط على جهازك")),
+          const ListTile(leading: Icon(Icons.info_outline), title: Text("عن NOVA Studio"), subtitle: Text("إصدار 1.0.0")),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined),
+            title: const Text("مسح قائمة الأخيرة"),
+            onTap: () async {
+              final preferences = await SharedPreferences.getInstance();
+              await preferences.remove(_ProjectStore._recentKey);
+              if (mounted) setState(() => _recent.clear());
+            },
+          ),
+        ],
+      );
+
+  String _relativeDate(int timestamp) {
+    final age = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(timestamp));
+    if (age.inMinutes < 1) return "الآن";
+    if (age.inHours < 1) return "قبل ${age.inMinutes} د";
+    if (age.inDays < 1) return "قبل ${age.inHours} س";
+    return "قبل ${age.inDays} ي";
+  }
+}
+
+class _CreateCard extends StatelessWidget {
+  const _CreateCard({required this.icon, required this.title, required this.detail, required this.tint, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String detail;
+  final Color tint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          height: 102,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0xff14161d), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xff292c36))),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Icon(icon, color: tint),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text(detail, style: const TextStyle(fontSize: 8, color: Color(0xff9297a4)))]),
+            ],
+          ),
+        ),
+      );
+}
+
+class _FeatureRow extends StatelessWidget {
+  const _FeatureRow({required this.icon, required this.title, required this.detail});
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Row(children: [Icon(icon, color: const Color(0xff9a8cff), size: 19), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)), Text(detail, style: const TextStyle(fontSize: 9, color: Color(0xff858a97)))]))]),
+      );
+}
+
+class _NovaLogo extends StatelessWidget {
+  const _NovaLogo({this.size = 40});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(size * 0.28), gradient: const LinearGradient(colors: [Color(0xffa18fff), Color(0xff6554d9)])),
+        alignment: Alignment.center,
+        child: Text("N", style: TextStyle(fontSize: size * 0.52, fontWeight: FontWeight.w900)),
+      );
+}
+
+class _EditSnapshot {
+      const _EditSnapshot({
+        required this.brightness,
+        required this.contrast,
+        required this.saturation,
+        required this.hue,
+        required this.blur,
+        required this.rotation,
+        required this.flipped,
+        required this.cropRatio,
+        required this.filter,
+        required this.overlayText,
+        required this.textColor,
+        required this.textSize,
+      });
+
+      final double brightness;
+      final double contrast;
+      final double saturation;
+      final double hue;
+      final double blur;
+      final int rotation;
+      final bool flipped;
+      final String cropRatio;
+      final String filter;
+      final String overlayText;
+      final Color textColor;
+      final double textSize;
+}
+
 class NovaEditor extends StatefulWidget {
-  const NovaEditor({super.key});
+  const NovaEditor({super.key, required this.project, required this.onProjectImported});
+  final _ProjectRecord project;
+  final ValueChanged<_ProjectRecord> onProjectImported;
 
   @override
   State<NovaEditor> createState() => _NovaEditorState();
@@ -41,11 +544,19 @@ class NovaEditor extends StatefulWidget {
 
 class _NovaEditorState extends State<NovaEditor> {
   final picker = ImagePicker();
+  final trimmer = Trimmer();
   XFile? selected;
   bool isVideo = false;
   img.Image? source;
   img.Image? result;
-  VideoPlayerController? video;
+  String? renderError;
+  bool loadingMedia = true;
+  bool exporting = false;
+  bool playingTrim = false;
+  double trimStart = 0;
+  double trimEnd = 0;
+  double playbackSpeed = 1;
+  double volume = 1;
   double brightness = 0;
   double contrast = 1;
   double saturation = 1;
@@ -53,46 +564,97 @@ class _NovaEditorState extends State<NovaEditor> {
   double blur = 0;
   int rotation = 0;
   bool flipped = false;
+  String cropRatio = "حر";
   String filter = "طبيعي";
   String overlayText = "";
   Color textColor = Colors.white;
+  double textSize = 48;
   int toolIndex = 0;
+  final List<_EditSnapshot> undoStack = [];
+  final List<_EditSnapshot> redoStack = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProject(widget.project);
+  }
 
   @override
   void dispose() {
-    video?.dispose();
+    trimmer.dispose();
     super.dispose();
   }
 
-  Future<void> pickImage() async {
-    final file = await picker.pickImage(source: ImageSource.gallery);
-    if (file == null) return;
-    await video?.dispose();
-    video = null;
-    final bytes = await file.readAsBytes();
-    final decoded = img.decodeImage(bytes);
-    if (decoded == null) return message("تعذر قراءة الصورة");
+  Future<void> _loadProject(_ProjectRecord project) async {
     setState(() {
-      selected = file;
-      isVideo = false;
-      source = img.copyResize(decoded, width: decoded.width > 1800 ? 1800 : null);
-      result = source!.clone();
+      loadingMedia = true;
+      renderError = null;
     });
+    try {
+      selected = XFile(project.path, name: project.name);
+      isVideo = project.isVideo;
+      if (project.isVideo) {
+        await trimmer.loadVideo(videoPath: project.path);
+        final duration =
+            trimmer.videoPlayerController?.value.duration.inMilliseconds ?? 0;
+        if (mounted) {
+          setState(() {
+            trimStart = 0;
+            trimEnd = duration.toDouble();
+          });
+        }
+      } else {
+        final decoded = img.decodeImage(await File(project.path).readAsBytes());
+        if (decoded == null) throw const FormatException("Invalid image");
+        source = img.copyResize(
+          decoded,
+          width: decoded.width > 2400 ? 2400 : null,
+        );
+        renderImage();
+      }
+    } on Exception catch (error) {
+      if (mounted) setState(() => renderError = error.toString());
+    } finally {
+      if (mounted) setState(() => loadingMedia = false);
+    }
+  }
+
+  Future<void> _importImage() async {
+    try {
+      final file = await picker.pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final project = await _ProjectStore().importFile(file, false);
+      await _ProjectStore().remember(project);
+      widget.onProjectImported(project);
+      undoStack.clear();
+      redoStack.clear();
+      await _loadProject(project);
+    } on Exception catch (error) {
+      message("تعذر استيراد الصورة: $error");
+    }
+  }
+
+  Future<void> _importVideo() async {
+    try {
+      final file = await picker.pickVideo(source: ImageSource.gallery);
+      if (file == null) return;
+      final project = await _ProjectStore().importFile(file, true);
+      await _ProjectStore().remember(project);
+      widget.onProjectImported(project);
+      undoStack.clear();
+      redoStack.clear();
+      await _loadProject(project);
+    } on Exception catch (error) {
+      message("تعذر استيراد الفيديو: $error");
+    }
+  }
+
+  Future<void> pickImage() async {
+    await _importImage();
   }
 
   Future<void> pickVideo() async {
-    final file = await picker.pickVideo(source: ImageSource.gallery);
-    if (file == null) return;
-    await video?.dispose();
-    final controller = VideoPlayerController.file(File(file.path));
-    await controller.initialize();
-    setState(() {
-      selected = file;
-      isVideo = true;
-      video = controller;
-      source = null;
-      result = null;
-    });
+    await _importVideo();
   }
 
   void renderImage() {
@@ -100,6 +662,7 @@ class _NovaEditorState extends State<NovaEditor> {
     img.Image value = source!.clone();
     if (rotation != 0) value = img.copyRotate(value, angle: rotation);
     if (flipped) value = img.flipHorizontal(value);
+    value = _cropImage(value, cropRatio);
     if (brightness != 0 || contrast != 1) {
       value = img.adjustColor(value, brightness: brightness, contrast: contrast);
     }
@@ -125,22 +688,129 @@ class _NovaEditorState extends State<NovaEditor> {
         break;
     }
 
-    if (overlayText.isNotEmpty) {
-      img.drawString(
-        value,
-        overlayText,
-        font: img.arial48,
-        x: value.width ~/ 2,
-        y: (value.height * 0.82).round(),
-        color: img.ColorRgb8(textColor.red, textColor.green, textColor.blue),
+    setState(() => result = value);
+  }
+
+  img.Image _cropImage(img.Image image, String ratioName) {
+    final ratio = switch (ratioName) {
+      "1:1" => 1.0,
+      "9:16" => 9 / 16,
+      "16:9" => 16 / 9,
+      "4:5" => 4 / 5,
+      _ => 0.0,
+    };
+    if (ratio == 0) return image;
+    final currentRatio = image.width / image.height;
+    if ((currentRatio - ratio).abs() < 0.005) return image;
+    if (currentRatio > ratio) {
+      final width = (image.height * ratio).round();
+      return img.copyCrop(
+        image,
+        x: (image.width - width) ~/ 2,
+        y: 0,
+        width: width,
+        height: image.height,
       );
     }
-    setState(() => result = value);
+    final height = (image.width / ratio).round();
+    return img.copyCrop(
+      image,
+      x: 0,
+      y: (image.height - height) ~/ 2,
+      width: image.width,
+      height: height,
+    );
+  }
+
+  _EditSnapshot _snapshot() => _EditSnapshot(
+        brightness: brightness,
+        contrast: contrast,
+        saturation: saturation,
+        hue: hue,
+        blur: blur,
+        rotation: rotation,
+        flipped: flipped,
+        cropRatio: cropRatio,
+        filter: filter,
+        overlayText: overlayText,
+        textColor: textColor,
+        textSize: textSize,
+      );
+
+  void _saveUndoPoint() {
+    undoStack.add(_snapshot());
+    if (undoStack.length > 40) undoStack.removeAt(0);
+    redoStack.clear();
+  }
+
+  void _restore(_EditSnapshot snapshot) {
+    setState(() {
+      brightness = snapshot.brightness;
+      contrast = snapshot.contrast;
+      saturation = snapshot.saturation;
+      hue = snapshot.hue;
+      blur = snapshot.blur;
+      rotation = snapshot.rotation;
+      flipped = snapshot.flipped;
+      cropRatio = snapshot.cropRatio;
+      filter = snapshot.filter;
+      overlayText = snapshot.overlayText;
+      textColor = snapshot.textColor;
+      textSize = snapshot.textSize;
+    });
+    renderImage();
+  }
+
+  void _undo() {
+    if (undoStack.isEmpty) return message("لا توجد تعديلات للتراجع عنها");
+    redoStack.add(_snapshot());
+    _restore(undoStack.removeLast());
+  }
+
+  void _redo() {
+    if (redoStack.isEmpty) return message("لا توجد تعديلات لإعادتها");
+    undoStack.add(_snapshot());
+    _restore(redoStack.removeLast());
   }
 
   Future<void> exportImage() async {
     if (result == null) return message("اختر صورة أولًا");
-    final bytes = Uint8List.fromList(img.encodePng(result!));
+    var export = result!.clone();
+    if (overlayText.trim().isNotEmpty) {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      final textPainter = TextPainter(
+        text: TextSpan(
+          text: overlayText,
+          style: TextStyle(
+            fontSize: textSize * export.width / 360,
+            color: textColor,
+            fontWeight: FontWeight.w800,
+            shadows: const [
+              Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3)),
+            ],
+          ),
+        ),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.center,
+        maxLines: 3,
+      )..layout(maxWidth: export.width * 0.88);
+      textPainter.paint(
+        canvas,
+        Offset(
+          (export.width - textPainter.width) / 2,
+          export.height * 0.82 - textPainter.height / 2,
+        ),
+      );
+      final overlay = await recorder.endRecording().toImage(export.width, export.height);
+      final png = await overlay.toByteData(format: ui.ImageByteFormat.png);
+      if (png != null) {
+        final layer = img.decodePng(png.buffer.asUint8List());
+        if (layer != null) export = img.compositeImage(export, layer);
+      }
+      overlay.dispose();
+    }
+    final bytes = Uint8List.fromList(img.encodePng(export));
     final directory = await getApplicationDocumentsDirectory();
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final file = File("${directory.path}/nova_$stamp.png");
@@ -150,36 +820,34 @@ class _NovaEditorState extends State<NovaEditor> {
 
   Future<void> exportVideo() async {
     if (selected == null || !isVideo) return message("اختر فيديو أولًا");
-    final directory = await getApplicationDocumentsDirectory();
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final file = File("${directory.path}/nova_$stamp.mp4");
-    await File(selected!.path).copy(file.path);
-    await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
+    if (trimEnd <= trimStart) return message("حدد نقطة نهاية بعد نقطة البداية");
+    setState(() => exporting = true);
+    try {
+      final completer = Completer<String?>();
+      await trimmer.saveTrimmedVideo(
+        startValue: trimStart,
+        endValue: trimEnd,
+        storageDir: StorageDir.applicationDocumentsDirectory,
+        videoFolderName: "NOVA Studio",
+        videoFileName: "nova_${DateTime.now().millisecondsSinceEpoch}",
+        onSave: (path) {
+          if (!completer.isCompleted) completer.complete(path);
+        },
+      );
+      final path = await completer.future;
+      if (path == null) throw StateError("تعذر حفظ الفيديو بعد القص");
+      await Share.shareXFiles([XFile(path)], text: "تم التصدير من NOVA Studio");
+    } on Exception catch (error) {
+      message("تعذر تصدير الفيديو: $error");
+    } finally {
+      if (mounted) setState(() => exporting = false);
+    }
   }
 
   void message(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  void resetProject() {
-    video?.pause();
-    setState(() {
-      selected = null;
-      isVideo = false;
-      source = null;
-      result = null;
-      brightness = 0;
-      contrast = 1;
-      saturation = 1;
-      hue = 0;
-      blur = 0;
-      filter = "طبيعي";
-      overlayText = "";
-      rotation = 0;
-      flipped = false;
-    });
   }
 
   @override
@@ -189,19 +857,51 @@ class _NovaEditorState extends State<NovaEditor> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text("NOVA Studio", style: TextStyle(fontWeight: FontWeight.w800)),
+          title: Text(
+            selected?.name ?? "NOVA Studio",
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
           actions: [
-            IconButton(onPressed: resetProject, tooltip: "مشروع جديد", icon: const Icon(Icons.add)),
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: FilledButton.icon(
-                onPressed: selected == null
-                    ? () => message("استورد صورة أو فيديو")
-                    : (isVideo ? exportVideo : exportImage),
-                icon: const Icon(Icons.download),
-                label: const Text("تصدير"),
-              ),
+            IconButton(
+              onPressed: undoStack.isEmpty ? null : _undo,
+              tooltip: "تراجع",
+              icon: const Icon(Icons.undo_rounded),
             ),
+            IconButton(
+              onPressed: redoStack.isEmpty ? null : _redo,
+              tooltip: "إعادة",
+              icon: const Icon(Icons.redo_rounded),
+            ),
+            PopupMenuButton<String>(
+              tooltip: "إضافة وسائط",
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              onSelected: (value) => value == "video" ? pickVideo() : pickImage(),
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: "image", child: Text("استيراد صورة")),
+                PopupMenuItem(value: "video", child: Text("استيراد فيديو")),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: exporting
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : FilledButton.icon(
+                      onPressed: selected == null
+                          ? () => message("استورد صورة أو فيديو")
+                          : (isVideo ? exportVideo : exportImage),
+                      icon: const Icon(Icons.ios_share_rounded, size: 17),
+                      label: const Text("تصدير"),
+                    ),
+              ),
           ],
         ),
         body: Row(
@@ -225,6 +925,27 @@ class _NovaEditorState extends State<NovaEditor> {
   }
 
   Widget preview() {
+    if (loadingMedia) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (renderError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Color(0xffff8c8c), size: 34),
+              const SizedBox(height: 12),
+              const Text("تعذر فتح الوسائط"),
+              const SizedBox(height: 8),
+              Text(renderError!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text("العودة للرئيسية")),
+            ],
+          ),
+        ),
+      );
+    }
     if (selected == null) {
       return Center(
         child: Column(
@@ -255,17 +976,18 @@ class _NovaEditorState extends State<NovaEditor> {
         ),
       );
     }
-    if (isVideo && video != null && video!.value.isInitialized) {
+    if (isVideo && trimmer.videoPlayerController?.value.isInitialized == true) {
       return Center(
-        child: AspectRatio(
-          aspectRatio: video!.value.aspectRatio,
-          child: Stack(
-            alignment: Alignment.bottomCenter,
-            children: [
-              VideoPlayer(video!),
-              VideoProgressIndicator(video!, allowScrubbing: true),
-            ],
-          ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            VideoViewer(trimmer: trimmer),
+            IconButton.filledTonal(
+              onPressed: _togglePlayback,
+              iconSize: 32,
+              icon: Icon(playingTrim ? Icons.pause_rounded : Icons.play_arrow_rounded),
+            ),
+          ],
         ),
       );
     }
@@ -273,9 +995,36 @@ class _NovaEditorState extends State<NovaEditor> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Image.memory(
-          Uint8List.fromList(img.encodePng(result!)),
-          fit: BoxFit.contain,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            Image.memory(
+              Uint8List.fromList(img.encodePng(result!)),
+              fit: BoxFit.contain,
+            ),
+            if (overlayText.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 26),
+                child: Text(
+                  overlayText,
+                  maxLines: 3,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(
+                    fontSize: textSize.clamp(16, 48).toDouble(),
+                    color: textColor,
+                    fontWeight: FontWeight.w800,
+                    shadows: const [
+                      Shadow(
+                        color: Colors.black87,
+                        blurRadius: 9,
+                        offset: Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -293,7 +1042,22 @@ class _NovaEditorState extends State<NovaEditor> {
     final buttons = List.generate(tools.length, (index) {
       final active = index == toolIndex;
       return InkWell(
-        onTap: () => setState(() => toolIndex = index),
+        onTap: () {
+          setState(() => toolIndex = index);
+          if (horizontal) {
+            showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: const Color(0xff111318),
+              builder: (context) => SafeArea(
+                child: SizedBox(
+                  height: MediaQuery.sizeOf(context).height * 0.48,
+                  child: inspector(),
+                ),
+              ),
+            );
+          }
+        },
         child: SizedBox(
           width: horizontal ? 52 : 64,
           height: horizontal ? 58 : 64,
@@ -335,14 +1099,15 @@ class _NovaEditorState extends State<NovaEditor> {
         border: Border(left: BorderSide(color: Color(0xff262933))),
       ),
       padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            titles[toolIndex],
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              titles[toolIndex],
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
           if (toolIndex == 0) ...[
             FilledButton.icon(
               onPressed: pickImage,
@@ -359,23 +1124,23 @@ class _NovaEditorState extends State<NovaEditor> {
             slider("السطوع", brightness, -0.5, 0.5, (value) {
               setState(() => brightness = value);
               renderImage();
-            }),
+            }, onChangeStart: (_) => _saveUndoPoint()),
             slider("التباين", contrast, 0.5, 1.8, (value) {
               setState(() => contrast = value);
               renderImage();
-            }),
+            }, onChangeStart: (_) => _saveUndoPoint()),
             slider("تشبع الألوان", saturation, 0, 2, (value) {
               setState(() => saturation = value);
               renderImage();
-            }),
+            }, onChangeStart: (_) => _saveUndoPoint()),
             slider("درجة اللون", hue, -180, 180, (value) {
               setState(() => hue = value);
               renderImage();
-            }),
+            }, onChangeStart: (_) => _saveUndoPoint()),
             slider("الضبابية", blur, 0, 12, (value) {
               setState(() => blur = value);
               renderImage();
-            }),
+            }, onChangeStart: (_) => _saveUndoPoint()),
           ] else if (toolIndex == 2)
             Wrap(
               spacing: 7,
@@ -391,6 +1156,7 @@ class _NovaEditorState extends State<NovaEditor> {
                     label: Text(name),
                     selected: filter == name,
                     onSelected: (_) {
+                      _saveUndoPoint();
                       setState(() => filter = name);
                       renderImage();
                     },
@@ -398,12 +1164,15 @@ class _NovaEditorState extends State<NovaEditor> {
             )
           else if (toolIndex == 3) ...[
             TextField(
+              onTap: _saveUndoPoint,
               onChanged: (value) {
                 setState(() => overlayText = value);
-                renderImage();
               },
               decoration: const InputDecoration(hintText: "اكتب نصًا عربيًا"),
             ),
+            slider("حجم النص", textSize, 18, 110, (value) {
+              setState(() => textSize = value);
+            }, onChangeStart: (_) => _saveUndoPoint()),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -414,15 +1183,32 @@ class _NovaEditorState extends State<NovaEditor> {
                 const Color(0xfff3c969),
               ].map((color) => GestureDetector(
                     onTap: () {
+                      _saveUndoPoint();
                       setState(() => textColor = color);
-                      renderImage();
                     },
                     child: CircleAvatar(radius: 16, backgroundColor: color),
                   )).toList(),
             ),
           ] else if (toolIndex == 4) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: ["حر", "1:1", "9:16", "16:9", "4:5"].map((ratio) {
+                return ChoiceChip(
+                  label: Text(ratio),
+                  selected: cropRatio == ratio,
+                  onSelected: (_) {
+                    _saveUndoPoint();
+                    setState(() => cropRatio = ratio);
+                    renderImage();
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: () {
+                _saveUndoPoint();
                 setState(() => rotation = (rotation + 90) % 360);
                 renderImage();
               },
@@ -432,15 +1218,34 @@ class _NovaEditorState extends State<NovaEditor> {
             const SizedBox(height: 8),
             FilledButton.tonalIcon(
               onPressed: () {
+                _saveUndoPoint();
                 setState(() => flipped = !flipped);
                 renderImage();
               },
               icon: const Icon(Icons.flip),
               label: const Text("انعكاس"),
             ),
-          ] else
-            const Text("استورد فيديو للوصول إلى تحكم التشغيل."),
-        ],
+          ] else if (toolIndex == 5 && isVideo) ...[
+            FilledButton.tonalIcon(
+              onPressed: _togglePlayback,
+              icon: Icon(playingTrim ? Icons.pause : Icons.play_arrow),
+              label: Text(playingTrim ? "إيقاف" : "تشغيل المقطع"),
+            ),
+            slider("سرعة المعاينة", playbackSpeed, 0.5, 2, (value) {
+              playbackSpeed = value;
+              trimmer.videoPlayerController?.setPlaybackSpeed(value);
+              setState(() {});
+            }),
+            slider("مستوى صوت المعاينة", volume, 0, 1, (value) {
+              volume = value;
+              trimmer.videoPlayerController?.setVolume(value);
+              setState(() {});
+            }),
+            const Text("حرّك مقابض الشريط السفلي لاختيار بداية ونهاية المقطع.", style: TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
+          ] else if (toolIndex == 5)
+            const Text("استورد فيديو للوصول إلى أدوات القص والصوت."),
+          ],
+        ),
       ),
     );
   }
@@ -450,8 +1255,9 @@ class _NovaEditorState extends State<NovaEditor> {
     double value,
     double min,
     double max,
-    ValueChanged<double> onChanged,
-  ) {
+    ValueChanged<double> onChanged, {
+    ValueChanged<double>? onChangeStart,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -466,9 +1272,10 @@ class _NovaEditorState extends State<NovaEditor> {
           ],
         ),
         Slider(
-          value: value.clamp(min, max),
+          value: value.clamp(min, max).toDouble(),
           min: min,
           max: max,
+          onChangeStart: onChangeStart,
           onChanged: onChanged,
         ),
       ],
@@ -476,8 +1283,9 @@ class _NovaEditorState extends State<NovaEditor> {
   }
 
   Widget timeline() {
-    final position = video?.value.position ?? Duration.zero;
-    final duration = video?.value.duration ?? Duration.zero;
+    final controller = trimmer.videoPlayerController;
+    final position = controller?.value.position ?? Duration.zero;
+    final duration = controller?.value.duration ?? Duration.zero;
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xff101116),
@@ -485,56 +1293,77 @@ class _NovaEditorState extends State<NovaEditor> {
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                onPressed: video == null
-                    ? null
-                    : () => video!.seekTo(Duration.zero),
-                icon: const Icon(Icons.skip_previous),
-              ),
-              IconButton(
-                onPressed: video == null
-                    ? null
-                    : () => setState(
-                          () => video!.value.isPlaying
-                              ? video!.pause()
-                              : video!.play(),
-                        ),
-                icon: Icon(
-                  video?.value.isPlaying == true
-                      ? Icons.pause
-                      : Icons.play_arrow,
+          if (isVideo && trimmer.isVideoInitialized)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  onPressed: () => controller?.seekTo(Duration.zero),
+                  icon: const Icon(Icons.skip_previous, size: 18),
                 ),
-              ),
-              IconButton(
-                onPressed: video == null
-                    ? null
-                    : () => video!.seekTo(duration),
-                icon: const Icon(Icons.skip_next),
-              ),
-              const SizedBox(width: 8),
-              Text("${position.inSeconds}s / ${duration.inSeconds}s"),
-            ],
-          ),
+                IconButton(
+                  onPressed: _togglePlayback,
+                  icon: Icon(playingTrim ? Icons.pause : Icons.play_arrow),
+                ),
+                IconButton(
+                  onPressed: () => controller?.seekTo(duration),
+                  icon: const Icon(Icons.skip_next, size: 18),
+                ),
+                Text(
+                  "${_timecode(position)} / ${_timecode(duration)}",
+                  style: const TextStyle(fontSize: 10),
+                ),
+              ],
+            )
+          else
+            const SizedBox(height: 44, child: Center(child: Text("مسار الوسائط", style: TextStyle(fontSize: 10, color: Color(0xffa7aab4))))),
           Expanded(
-            child: Container(
-              margin: const EdgeInsets.fromLTRB(62, 5, 62, 16),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xff24213a),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xff403a70)),
-              ),
-              child: Text(
-                selected?.name ?? "لا توجد وسائط",
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+            child: isVideo && trimmer.isVideoInitialized
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => TrimViewer(
+                        trimmer: trimmer,
+                        viewerWidth: (constraints.maxWidth - 4)
+                            .clamp(1, double.infinity)
+                            .toDouble(),
+                        viewerHeight: 52,
+                        onChangeStart: (value) => setState(() => trimStart = value),
+                        onChangeEnd: (value) => setState(() => trimEnd = value),
+                        onChangePlaybackState: (playing) => setState(() => playingTrim = playing),
+                        initialStartValue: trimStart,
+                        initialEndValue: trimEnd,
+                      ),
+                    ),
+                  )
+                : Container(
+                    margin: const EdgeInsets.fromLTRB(62, 5, 62, 16),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xff24213a),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xff403a70)),
+                    ),
+                    child: Text(selected?.name ?? "لا توجد وسائط", overflow: TextOverflow.ellipsis),
+                  ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _togglePlayback() async {
+    if (!isVideo || !trimmer.isVideoInitialized) return;
+    final isPlaying = await trimmer.videoPlaybackControl(
+      startValue: trimStart,
+      endValue: trimEnd,
+    );
+    if (mounted) setState(() => playingTrim = isPlaying);
+  }
+
+  String _timecode(Duration duration) {
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, "0");
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, "0");
+    return "$minutes:$seconds";
   }
 }
