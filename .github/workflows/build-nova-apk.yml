@@ -2,6 +2,8 @@ name: Build NOVA Android APK
 
 on:
   push:
+    branches: [main, "feature/**"]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -26,7 +28,6 @@ jobs:
         working-directory: nova_studio
         run: |
           flutter create --platforms=android --org com.nova .
-          rm -rf test
 
       - name: Install packages
         working-directory: nova_studio
