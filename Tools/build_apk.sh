@@ -8,7 +8,7 @@ BUILD_TOOLS="$ANDROID_SDK/build-tools/debian"
 WORK="$ROOT/build/android"
 
 mkdir -p "$WORK/gen" "$WORK/classes"
-rm -rf "$WORK/classes"/* "$WORK/res" "$WORK/classes.dex" "$WORK/SudanLife-unsigned.apk" "$WORK/SudanLife.apk"
+rm -rf "$WORK/classes"/* "$WORK/classes.dex" "$WORK/SudanLife-unsigned.apk" "$WORK/SudanLife-aligned.apk" "$ROOT/build/SudanLife.apk" "$ROOT/build/SudanLife.apk.idsig"
 
 javac \
   -source 8 -target 8 \
@@ -24,7 +24,7 @@ javac \
   -S "$ROOT/android/app/src/main/res" \
   -F "$WORK/SudanLife-unsigned.apk"
 
-"$BUILD_TOOLS/aapt" add -f "$WORK/SudanLife-unsigned.apk" "$WORK/classes.dex"
+(cd "$WORK" && "$BUILD_TOOLS/aapt" add -f "$WORK/SudanLife-unsigned.apk" classes.dex)
 
 "$BUILD_TOOLS/zipalign" -f 4 \
   "$WORK/SudanLife-unsigned.apk" \
