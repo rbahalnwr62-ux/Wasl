@@ -1,0 +1,44 @@
+name: Build NOVA Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Generate Android project
+        working-directory: nova_studio
+        run: flutter create --platforms=android --org com.nova .
+
+      - name: Install packages
+        working-directory: nova_studio
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: nova_studio
+        run: flutter analyze
+
+      - name: Build release APK
+        working-directory: nova_studio
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-studio-release-apk
+          path: nova_studio/build/app/outputs/flutter-apk/app-release.apk
