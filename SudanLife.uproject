@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.6",
+  "Category": "Games",
+  "Description": "SUDAN LIFE open-world game project",
+  "Modules": [
+    {
+      "Name": "SudanLife",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}

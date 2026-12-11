@@ -24,3 +24,9 @@ This repository currently contains the Milestone 1 design documents. The Unreal 
 **Milestone 1 - Design Documents:** in progress.
 
 The specifications are drafts pending review and approval. No gameplay systems or production assets are implemented.
+
+## Unreal Engine Project
+
+The source scaffold is located in `SudanLife.uproject` and `Source/`. It defines the Milestone 2 module boundaries, build targets, and base configuration.
+
+An Unreal Editor installation is required to generate project files and compile the project. The exact installed UE 5.x version must be recorded in `Config/DefaultEngine.ini` and `Docs/PluginStatus.md` before production starts.
