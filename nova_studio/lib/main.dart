@@ -512,6 +512,7 @@ class _EditSnapshot {
         required this.blur,
         required this.rotation,
         required this.flipped,
+        required this.flipVertical,
         required this.cropRatio,
         required this.filter,
         required this.overlayText,
@@ -526,6 +527,7 @@ class _EditSnapshot {
       final double blur;
       final int rotation;
       final bool flipped;
+      final bool flipVertical;
       final String cropRatio;
       final String filter;
       final String overlayText;
@@ -564,6 +566,7 @@ class _NovaEditorState extends State<NovaEditor> {
   double blur = 0;
   int rotation = 0;
   bool flipped = false;
+  bool flipVertical = false;
   String cropRatio = "حر";
   String filter = "طبيعي";
   String overlayText = "";
@@ -598,6 +601,7 @@ class _NovaEditorState extends State<NovaEditor> {
       blur = 0;
       rotation = 0;
       flipped = false;
+      flipVertical = false;
       cropRatio = "حر";
       filter = "طبيعي";
       overlayText = "";
@@ -679,6 +683,7 @@ class _NovaEditorState extends State<NovaEditor> {
     img.Image value = source!.clone();
     if (rotation != 0) value = img.copyRotate(value, angle: rotation);
     if (flipped) value = img.flipHorizontal(value);
+    if (flipVertical) value = img.flipVertical(value);
     value = _cropImage(value, cropRatio);
     if (brightness != 0 || contrast != 1) {
       value = img.adjustColor(value, brightness: brightness, contrast: contrast);
@@ -702,6 +707,12 @@ class _NovaEditorState extends State<NovaEditor> {
         break;
       case "ناعم":
         value = img.adjustColor(value, brightness: 0.08, contrast: 0.82, saturation: 0.82);
+        break;
+      case "درامي":
+        value = img.adjustColor(value, contrast: 1.32, saturation: 1.18);
+        break;
+      case "باهت":
+        value = img.adjustColor(value, brightness: 0.04, contrast: 0.78, saturation: 0.62);
         break;
     }
 
@@ -747,6 +758,7 @@ class _NovaEditorState extends State<NovaEditor> {
         blur: blur,
         rotation: rotation,
         flipped: flipped,
+        flipVertical: flipVertical,
         cropRatio: cropRatio,
         filter: filter,
         overlayText: overlayText,
@@ -769,6 +781,7 @@ class _NovaEditorState extends State<NovaEditor> {
       blur = snapshot.blur;
       rotation = snapshot.rotation;
       flipped = snapshot.flipped;
+      flipVertical = snapshot.flipVertical;
       cropRatio = snapshot.cropRatio;
       filter = snapshot.filter;
       overlayText = snapshot.overlayText;
@@ -830,10 +843,24 @@ class _NovaEditorState extends State<NovaEditor> {
           if (layer != null) export = img.compositeImage(export, layer);
         }
       }
-      final bytes = Uint8List.fromList(img.encodePng(export));
+      final asJpeg = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text("صيغة تصدير الصورة"),
+          content: const Text("اختر الصيغة المناسبة للحفظ والمشاركة."),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text("PNG بجودة كاملة")),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text("JPEG بحجم أصغر")),
+          ],
+        ),
+      );
+      if (asJpeg == null) return;
+      final bytes = Uint8List.fromList(
+        asJpeg ? img.encodeJpg(export, quality: 92) : img.encodePng(export),
+      );
       final directory = await getApplicationDocumentsDirectory();
       final stamp = DateTime.now().millisecondsSinceEpoch;
-      final file = File("${directory.path}/nova_$stamp.png");
+      final file = File("${directory.path}/nova_$stamp.${asJpeg ? "jpg" : "png"}");
       await file.writeAsBytes(bytes, flush: true);
       await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
     } on Exception catch (error) {
@@ -1178,6 +1205,8 @@ class _NovaEditorState extends State<NovaEditor> {
                 "أبيض وأسود",
                 "حيوي",
                 "ناعم",
+                "درامي",
+                "باهت",
               ].map((name) => ChoiceChip(
                     label: Text(name),
                     selected: filter == name,
@@ -1249,7 +1278,17 @@ class _NovaEditorState extends State<NovaEditor> {
                 renderImage();
               },
               icon: const Icon(Icons.flip),
-              label: const Text("انعكاس"),
+              label: const Text("قلب أفقي"),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: () {
+                _saveUndoPoint();
+                setState(() => flipVertical = !flipVertical);
+                renderImage();
+              },
+              icon: const Icon(Icons.flip_camera_android_outlined),
+              label: const Text("قلب رأسي"),
             ),
           ] else if (toolIndex == 5 && isVideo) ...[
             FilledButton.tonalIcon(
