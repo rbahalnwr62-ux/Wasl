@@ -268,7 +268,7 @@ class _NovaHomeState extends State<NovaHome> {
   Widget _heroCard() => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18),
         child: Container(
-          height: 190,
+          height: 204,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(26),
             gradient: const LinearGradient(
