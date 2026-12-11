@@ -30,3 +30,13 @@ The specifications are drafts pending review and approval. No gameplay systems o
 The source scaffold is located in `SudanLife.uproject` and `Source/`. It defines the Milestone 2 module boundaries, build targets, and base configuration.
 
 An Unreal Editor installation is required to generate project files and compile the project. The exact installed UE 5.x version must be recorded in `Config/DefaultEngine.ini` and `Docs/PluginStatus.md` before production starts.
+
+## Android APK
+
+The repository includes a standalone Android launcher for the first deliverable. Build it with:
+
+```sh
+./Tools/build_apk.sh
+```
+
+The output is `build/SudanLife.apk`.
