@@ -121,6 +121,35 @@ class _ProjectStore {
     final json = jsonEncode(entries.take(12).map((item) => item.toJson()).toList());
     await preferences.setString(_recentKey, json);
   }
+
+  Future<_ProjectRecord> rename(_ProjectRecord record, String name) async {
+    final updated = _ProjectRecord(
+      path: record.path,
+      name: name.trim(),
+      isVideo: record.isVideo,
+      savedAt: record.savedAt,
+    );
+    final preferences = await SharedPreferences.getInstance();
+    final entries = await readRecent();
+    final next = entries.map((item) => item.path == record.path ? updated : item).toList();
+    await preferences.setString(
+      _recentKey,
+      jsonEncode(next.map((item) => item.toJson()).toList()),
+    );
+    return updated;
+  }
+
+  Future<void> remove(_ProjectRecord record) async {
+    final preferences = await SharedPreferences.getInstance();
+    final entries = await readRecent();
+    entries.removeWhere((item) => item.path == record.path);
+    await preferences.setString(
+      _recentKey,
+      jsonEncode(entries.map((item) => item.toJson()).toList()),
+    );
+    final file = File(record.path);
+    if (await file.exists()) await file.delete();
+  }
 }
 
 class NovaHome extends StatefulWidget {
@@ -410,7 +439,59 @@ class _NovaHomeState extends State<NovaHome> {
                     leading: Icon(project.isVideo ? Icons.movie_outlined : Icons.image_outlined, color: const Color(0xff9a8cff)),
                     title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(_relativeDate(project.savedAt)),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: "إدارة المشروع",
+                      onSelected: (action) async {
+                        if (action == "rename") {
+                          final controller = TextEditingController(text: project.name);
+                          final name = await showDialog<String>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text("إعادة تسمية المشروع"),
+                              content: TextField(
+                                controller: controller,
+                                autofocus: true,
+                                maxLength: 60,
+                                decoration: const InputDecoration(hintText: "اسم المشروع"),
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("إلغاء")),
+                                FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text), child: const Text("حفظ")),
+                              ],
+                            ),
+                          );
+                          controller.dispose();
+                          if (name == null || name.trim().isEmpty || !mounted) return;
+                          final updated = await _store.rename(project, name);
+                          if (mounted) setState(() {
+                            _recent = _recent.map((item) => item.path == project.path ? updated : item).toList();
+                          });
+                        } else if (action == "delete") {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text("حذف المشروع؟"),
+                              content: const Text("سيُحذف الملف المحفوظ من مساحة NOVA على هذا الجهاز."),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text("إلغاء")),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xffa83e4b)),
+                                  onPressed: () => Navigator.pop(dialogContext, true),
+                                  child: const Text("حذف"),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true) return;
+                          await _store.remove(project);
+                          if (mounted) setState(() => _recent.removeWhere((item) => item.path == project.path));
+                        }
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: "rename", child: Text("إعادة تسمية")),
+                        PopupMenuItem(value: "delete", child: Text("حذف المشروع")),
+                      ],
+                    ),
                     onTap: () => _openProject(project),
                   );
                 },
@@ -554,6 +635,7 @@ class _NovaEditorState extends State<NovaEditor> {
   String? renderError;
   bool loadingMedia = true;
   bool exporting = false;
+  bool comparingOriginal = false;
   bool playingTrim = false;
   double trimStart = 0;
   double trimEnd = 0;
@@ -591,6 +673,7 @@ class _NovaEditorState extends State<NovaEditor> {
   Future<void> _loadProject(_ProjectRecord project) async {
     setState(() {
       loadingMedia = true;
+      comparingOriginal = false;
       renderError = null;
       source = null;
       result = null;
@@ -713,6 +796,12 @@ class _NovaEditorState extends State<NovaEditor> {
         break;
       case "باهت":
         value = img.adjustColor(value, brightness: 0.04, contrast: 0.78, saturation: 0.62);
+        break;
+      case "دافئ":
+        value = img.adjustColor(value, hue: 12, saturation: 1.08, brightness: 0.02);
+        break;
+      case "بارد":
+        value = img.adjustColor(value, hue: -12, saturation: 1.04);
         break;
     }
 
@@ -1045,17 +1134,31 @@ class _NovaEditorState extends State<NovaEditor> {
       );
     }
     if (result == null) return const SizedBox();
+    final previewImage = comparingOriginal ? source! : result!;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Image.memory(
-              Uint8List.fromList(img.encodePng(result!)),
-              fit: BoxFit.contain,
-            ),
-            if (overlayText.trim().isNotEmpty)
+        child: GestureDetector(
+          onLongPressStart: (_) => setState(() => comparingOriginal = true),
+          onLongPressEnd: (_) => setState(() => comparingOriginal = false),
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Image.memory(
+                Uint8List.fromList(img.encodePng(previewImage)),
+                fit: BoxFit.contain,
+              ),
+              if (comparingOriginal)
+                const Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Chip(
+                    avatar: Icon(Icons.compare, size: 16),
+                    label: Text("الصورة الأصلية"),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+            if (!comparingOriginal && overlayText.trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 26),
                 child: Text(
@@ -1077,7 +1180,8 @@ class _NovaEditorState extends State<NovaEditor> {
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1207,6 +1311,8 @@ class _NovaEditorState extends State<NovaEditor> {
                 "ناعم",
                 "درامي",
                 "باهت",
+                "دافئ",
+                "بارد",
               ].map((name) => ChoiceChip(
                     label: Text(name),
                     selected: filter == name,
