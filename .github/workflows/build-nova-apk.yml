@@ -38,6 +38,7 @@ jobs:
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
           sed -i 's/android:label="nova_studio"/android:label="NOVA Studio"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 
       - name: Analyze
         working-directory: nova_studio
