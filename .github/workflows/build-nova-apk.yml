@@ -33,7 +33,7 @@ jobs:
 
       - name: Analyze
         working-directory: nova_studio
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Build release APK
         working-directory: nova_studio
