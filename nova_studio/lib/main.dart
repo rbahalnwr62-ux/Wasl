@@ -76,7 +76,7 @@ class _NovaEditorState extends State<NovaEditor> {
       selected = file;
       isVideo = false;
       source = img.copyResize(decoded, width: decoded.width > 1800 ? 1800 : null);
-      result = img.copyImage(source!);
+      result = source!.clone();
     });
   }
 
@@ -97,7 +97,7 @@ class _NovaEditorState extends State<NovaEditor> {
 
   void renderImage() {
     if (source == null) return;
-    img.Image value = img.copyImage(source!);
+    img.Image value = source!.clone();
     if (rotation != 0) value = img.copyRotate(value, angle: rotation);
     if (flipped) value = img.flipHorizontal(value);
     if (brightness != 0 || contrast != 1) {
@@ -133,7 +133,6 @@ class _NovaEditorState extends State<NovaEditor> {
         x: value.width ~/ 2,
         y: (value.height * 0.82).round(),
         color: img.ColorRgb8(textColor.red, textColor.green, textColor.blue),
-        align: img.TextAlignment.center,
       );
     }
     setState(() => result = value);
