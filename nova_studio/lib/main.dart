@@ -1688,6 +1688,11 @@ class _NovaEditorState extends State<NovaEditor> {
                 "باهت",
                 "دافئ",
                 "بارد",
+                "Vintage",
+                "Portrait",
+                "Landscape",
+                "Night",
+                "Film",
               ].map((name) => ChoiceChip(
                     label: Text(name),
                     selected: filter == name,
