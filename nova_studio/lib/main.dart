@@ -365,7 +365,7 @@ class _NovaHomeState extends State<NovaHome> {
                       ],
                     ),
                     const Spacer(),
-                    const Text("حوّل لحظاتك\nإلى حكاية.", style: TextStyle(fontSize: 27, height: 1.24, fontWeight: FontWeight.w800)),
+                    const Text("حوّل لحظاتك\nإلى حكاية.", style: TextStyle(color: Colors.white, fontSize: 27, height: 1.24, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     const Text("صور أجمل. فيديوهات تحكي.", style: TextStyle(color: Color(0xffb3b0c4), fontSize: 11)),
                     const Spacer(),
@@ -387,8 +387,8 @@ class _NovaHomeState extends State<NovaHome> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Expanded(child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700))),
-            Text(subtitle, style: const TextStyle(fontSize: 9, color: Color(0xff858a97))),
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+            Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xff858a97))),
           ],
         ),
       );
@@ -589,7 +589,7 @@ class _NovaHomeState extends State<NovaHome> {
         padding: const EdgeInsets.all(20),
         children: [
           const Text("خصص تجربة NOVA Studio كما تحب",
-              style: TextStyle(color: Color(0xff9297a4), fontSize: 12)),
+              style: TextStyle(color: Color(0xff858a97), fontSize: 14)),
           const SizedBox(height: 22),
           Card(child: Padding(
             padding: const EdgeInsets.all(16),
@@ -622,7 +622,7 @@ class _NovaHomeState extends State<NovaHome> {
               detail: "تُحفظ المشاريع محلياً داخل مساحة التطبيق على جهازك"),
           const SizedBox(height: 18),
           const Center(child: Text("NOVA STUDIO  •  CREATE WITHOUT LIMITS",
-            style: TextStyle(fontSize: 9, letterSpacing: 1.2, color: Color(0xff9297a4)))),
+            style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: Color(0xff858a97)))),
         ],
       );
 
@@ -676,7 +676,7 @@ class _CreateCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Icon(icon, color: tint),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text(detail, style: const TextStyle(fontSize: 8, color: Color(0xff9297a4)))]),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)), const SizedBox(height: 4), Text(detail, style: const TextStyle(fontSize: 11, color: Color(0xffc0c3cf)))]),
             ],
           ),
         ),
@@ -692,7 +692,7 @@ class _FeatureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 14),
-        child: Row(children: [Icon(icon, color: const Color(0xff9a8cff), size: 19), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)), Text(detail, style: const TextStyle(fontSize: 9, color: Color(0xff858a97)))]))]),
+        child: Row(children: [Icon(icon, color: const Color(0xff9a8cff), size: 19), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text(detail, style: const TextStyle(fontSize: 12, color: Color(0xff858a97)))]))]),
       );
 }
 
