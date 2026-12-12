@@ -10,27 +10,33 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets("NOVA Studio opens its Arabic home screen", (tester) async {
+  testWidgets("NOVA Studio opens Arabic home with only two bottom destinations", (tester) async {
     await tester.pumpWidget(const NovaApp());
     await tester.pumpAndSettle();
 
     expect(find.text("NOVA"), findsOneWidget);
     expect(find.text("استوديو الإبداع"), findsOneWidget);
     expect(find.text("ابدأ مشروعًا جديدًا"), findsOneWidget);
+    expect(find.text("الرئيسية"), findsOneWidget);
+    expect(find.text("مشاريعي"), findsOneWidget);
+    expect(find.text("الإعدادات"), findsNothing);
+    expect(find.byTooltip("الإعدادات"), findsOneWidget);
   });
 
-  testWidgets("settings expose theme, about and version controls", (tester) async {
+  testWidgets("settings are opened from the top-left button and contain theme and feature guide", (tester) async {
     await tester.pumpWidget(const NovaApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text("الإعدادات").last);
+    await tester.tap(find.byTooltip("الإعدادات"));
     await tester.pumpAndSettle();
 
     expect(find.text("المظهر"), findsOneWidget);
     expect(find.text("نهاري"), findsOneWidget);
     expect(find.text("ليلي"), findsOneWidget);
-    expect(find.text("رقم الإصدار"), findsOneWidget);
-    expect(find.text("1.1.0"), findsOneWidget);
+    expect(find.text("مزايا NOVA"), findsOneWidget);
+    expect(find.text("حول NOVA Studio"), findsNothing);
+    expect(find.text("رقم الإصدار"), findsNothing);
+    expect(find.text("Build 2"), findsNothing);
 
     await tester.tap(find.text("نهاري"));
     await tester.pumpAndSettle();
@@ -39,10 +45,6 @@ void main() {
     await tester.tap(find.text("ليلي"));
     await tester.pumpAndSettle();
     expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.dark);
-
-    await tester.tap(find.text("حول NOVA Studio"));
-    await tester.pumpAndSettle();
-    expect(find.text("صُنع للإبداع. ملفاتك تبقى على جهازك."), findsOneWidget);
   });
 
   testWidgets("projects tab remains accessible", (tester) async {
@@ -52,5 +54,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("ابدأ مشروعًا جديدًا لتجده هنا"), findsOneWidget);
   });
-
 }
