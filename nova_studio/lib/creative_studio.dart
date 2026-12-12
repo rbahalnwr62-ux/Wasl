@@ -1,6 +1,7 @@
 import "dart:io";
 import "dart:math" as math;
 import "package:flutter/material.dart";
+import "package:gal/gal.dart";
 import "package:image/image.dart" as img;
 import "package:image_picker/image_picker.dart";
 import "package:path_provider/path_provider.dart";
@@ -119,6 +120,7 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
     final file = File(outputDirectory.path + "/" + prefix + "_" +
       DateTime.now().millisecondsSinceEpoch.toString() + ".png");
     await file.writeAsBytes(img.encodePng(image), flush: true);
+    await Gal.putImage(file.path, album: "NOVA Studio");
     return file;
   }
 
