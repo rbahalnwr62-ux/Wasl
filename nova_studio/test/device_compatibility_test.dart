@@ -19,10 +19,11 @@ void main() {
 
       expect(find.text('استوديو الإبداع'), findsOneWidget);
       expect(find.text('تحسين تلقائي'), findsOneWidget);
-      final collageAction = find.text('اختيار الصور وإنشاء الكولاج');
+      final collageAction = find.byType(FilledButton);
+      expect(collageAction, findsOneWidget);
       await tester.ensureVisible(collageAction);
       await tester.pumpAndSettle();
-      expect(collageAction, findsOneWidget);
+      expect(find.text('اختيار الصور وإنشاء الكولاج'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
