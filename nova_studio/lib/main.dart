@@ -1370,7 +1370,7 @@ class _NovaEditorState extends State<NovaEditor> {
               child: Column(
                 children: [
                   Expanded(child: preview()),
-                  SizedBox(height: 128, child: timeline()),
+                  SizedBox(height: 230, child: _timelineEditor()),
                 ],
               ),
             ),
