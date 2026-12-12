@@ -30,6 +30,20 @@ void main() {
       expect(pixel.b, lessThan(120));
     });
 
+    test('settings survive JSON save and restore', () {
+      const original = ColorGradeSettings(
+        exposure: .7, highlights: -.2, shadows: .3,
+        temperature: -.15, tint: .2, redCurve: 1.2,
+      );
+      final restored = ColorGradeSettings.fromJson(original.toJson());
+      expect(restored.exposure, original.exposure);
+      expect(restored.highlights, original.highlights);
+      expect(restored.shadows, original.shadows);
+      expect(restored.temperature, original.temperature);
+      expect(restored.tint, original.tint);
+      expect(restored.redCurve, original.redCurve);
+    });
+
     test('built-in presets are available and valid', () {
       expect(colorGradePresets, isNotEmpty);
       for (final preset in colorGradePresets) {
