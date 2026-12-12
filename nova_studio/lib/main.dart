@@ -275,7 +275,7 @@ class _NovaHomeState extends State<NovaHome> {
         body: SafeArea(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
-            child: _tab == 0 ? _homePage() : _tab == 1 ? _projectsPage() : _settingsPage(),
+            child: _tab == 0 ? _homePage() : _projectsPage(),
           ),
         ),
         bottomNavigationBar: NavigationBar(
@@ -284,7 +284,6 @@ class _NovaHomeState extends State<NovaHome> {
           destinations: const [
             NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: "الرئيسية"),
             NavigationDestination(icon: Icon(Icons.folder_open_outlined), selectedIcon: Icon(Icons.folder_rounded), label: "مشاريعي"),
-            NavigationDestination(icon: Icon(Icons.tune_rounded), selectedIcon: Icon(Icons.tune), label: "الإعدادات"),
           ],
         ),
       ),
@@ -322,7 +321,7 @@ class _NovaHomeState extends State<NovaHome> {
             ),
             IconButton(
               tooltip: "الإعدادات",
-              onPressed: () => setState(() => _tab = 2),
+              onPressed: _openSettings,
               icon: const Icon(Icons.settings_outlined),
             ),
           ],
@@ -535,14 +534,26 @@ class _NovaHomeState extends State<NovaHome> {
         ],
       );
 
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            appBar: AppBar(title: const Text("الإعدادات")),
+            body: _settingsPage(),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _settingsPage() => ListView(
         key: const ValueKey("settings"),
         padding: const EdgeInsets.all(20),
         children: [
-          _homeHeader(),
-          const Text("الإعدادات", style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          const Text("خصص تجربة NOVA Studio كما تحب", style: TextStyle(color: Color(0xff9297a4), fontSize: 12)),
+          const Text("خصص تجربة NOVA Studio كما تحب",
+              style: TextStyle(color: Color(0xff9297a4), fontSize: 12)),
           const SizedBox(height: 22),
           Card(child: Padding(
             padding: const EdgeInsets.all(16),
@@ -558,17 +569,21 @@ class _NovaHomeState extends State<NovaHome> {
               ]),
             ]),
           )),
-          const SizedBox(height: 12),
-          Card(child: ListTile(
-            leading: const Icon(Icons.info_outline), title: const Text("حول NOVA Studio"),
-            subtitle: const Text("محرر إبداعي للصور والفيديو"), trailing: const Icon(Icons.chevron_left),
-            onTap: () => showAboutDialog(context: context, applicationName: "NOVA Studio",
-              applicationVersion: "1.1.0", applicationLegalese: "صُنع للإبداع. ملفاتك تبقى على جهازك."),
-          )),
-          const Card(child: ListTile(
-            leading: Icon(Icons.tag), title: Text("رقم الإصدار"),
-            subtitle: Text("1.1.0"), trailing: Text("Build 2", style: TextStyle(color: Color(0xff9297a4))),
-          )),
+          const SizedBox(height: 22),
+          const Text("مزايا NOVA", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          const _FeatureRow(icon: Icons.auto_awesome, title: "تحرير إبداعي",
+              detail: "فلاتر وتأثيرات وتعديلات قابلة للتراجع والإعادة"),
+          const _FeatureRow(icon: Icons.text_fields, title: "أدوات النص",
+              detail: "تنسيق النص والألوان والخلفيات والخطوط"),
+          const _FeatureRow(icon: Icons.compare, title: "مقارنة قبل وبعد",
+              detail: "اضغط مطولاً على المعاينة لمقارنة الأصل بالتعديل"),
+          const _FeatureRow(icon: Icons.folder_copy_outlined, title: "إدارة المشاريع",
+              detail: "استيراد المشاريع وإعادة تسميتها وحذفها"),
+          const _FeatureRow(icon: Icons.high_quality_outlined, title: "تصدير الصور",
+              detail: "حفظ بصيغ PNG وJPEG ومشاركة النتيجة"),
+          const _FeatureRow(icon: Icons.shield_outlined, title: "خصوصية الملفات",
+              detail: "تُحفظ المشاريع محلياً داخل مساحة التطبيق على جهازك"),
           const SizedBox(height: 18),
           const Center(child: Text("NOVA STUDIO  •  CREATE WITHOUT LIMITS",
             style: TextStyle(fontSize: 9, letterSpacing: 1.2, color: Color(0xff9297a4)))),
