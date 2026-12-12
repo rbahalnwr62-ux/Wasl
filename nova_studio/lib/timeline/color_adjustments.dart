@@ -48,6 +48,31 @@ class ColorGradeSettings {
     blueCurve: blueCurve ?? this.blueCurve,
   );
 
+  Map<String, double> toJson() => {
+    "exposure": exposure, "highlights": highlights, "shadows": shadows,
+    "temperature": temperature, "tint": tint, "sharpness": sharpness,
+    "fade": fade, "vignette": vignette, "hslHue": hslHue,
+    "hslSaturation": hslSaturation, "hslLightness": hslLightness,
+    "redCurve": redCurve, "greenCurve": greenCurve, "blueCurve": blueCurve,
+  };
+
+  factory ColorGradeSettings.fromJson(Map<String, dynamic> json) {
+    double read(String key, double fallback) =>
+      (json[key] as num?)?.toDouble() ?? fallback;
+    final settings = ColorGradeSettings(
+      exposure: read("exposure", 0), highlights: read("highlights", 0),
+      shadows: read("shadows", 0), temperature: read("temperature", 0),
+      tint: read("tint", 0), sharpness: read("sharpness", 0),
+      fade: read("fade", 0), vignette: read("vignette", 0),
+      hslHue: read("hslHue", 0), hslSaturation: read("hslSaturation", 0),
+      hslLightness: read("hslLightness", 0),
+      redCurve: read("redCurve", 1), greenCurve: read("greenCurve", 1),
+      blueCurve: read("blueCurve", 1),
+    );
+    settings.validate();
+    return settings;
+  }
+
   void validate() {
     final values = [exposure, highlights, shadows, temperature, tint,
       sharpness, fade, vignette, hslHue, hslSaturation, hslLightness,
