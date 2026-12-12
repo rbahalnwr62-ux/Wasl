@@ -15,6 +15,7 @@ dependencies:
   video_trimmer: ^6.0.0
   path_provider: ^2.1.5
   share_plus: ^10.1.2
+  gal: ^3.0.1
   shared_preferences: ^2.5.3
 
 dev_dependencies:
