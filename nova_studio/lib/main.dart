@@ -289,7 +289,11 @@ class _NovaHomeState extends State<NovaHome> {
               ),
             ),
             IconButton(onPressed: () => setState(() => _tab = 2), icon: const Icon(Icons.settings_outlined)),
-            const CircleAvatar(radius: 17, backgroundColor: Color(0xff242333), child: Icon(Icons.person_outline, size: 18)),
+            IconButton(
+              tooltip: "مشاريعي",
+              onPressed: () => setState(() => _tab = 1),
+              icon: const CircleAvatar(radius: 17, backgroundColor: Color(0xff242333), child: Icon(Icons.folder_open_outlined, size: 18)),
+            ),
           ],
         ),
       );
@@ -507,12 +511,50 @@ class _NovaHomeState extends State<NovaHome> {
           _homeHeader(),
           const Text("الإعدادات", style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
           const SizedBox(height: 18),
-          const ListTile(leading: Icon(Icons.lock_outline), title: Text("خصوصية الملفات"), subtitle: Text("تتم معالجة الوسائط على جهازك")),
-          const ListTile(leading: Icon(Icons.info_outline), title: Text("عن NOVA Studio"), subtitle: Text("إصدار 1.0.0")),
+          ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: const Text("خصوصية الملفات"),
+            subtitle: const Text("تتم معالجة الوسائط على جهازك"),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: const Text("خصوصية الملفات"),
+                content: const Text("تُحفظ المشاريع المستوردة داخل مساحة التطبيق على هذا الجهاز. لا يرفع NOVA Studio ملفاتك إلى خادم من تلقاء نفسه."),
+                actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("حسنًا"))],
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text("عن NOVA Studio"),
+            subtitle: const Text("إصدار 1.0.0"),
+            onTap: () => showAboutDialog(
+              context: context,
+              applicationName: "NOVA Studio",
+              applicationVersion: "1.0.0",
+              applicationLegalese: "محرر صور وأداة قص فيديو محلية.",
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.delete_sweep_outlined),
             title: const Text("مسح قائمة الأخيرة"),
             onTap: () async {
+              if (_recent.isEmpty) {
+                _showMessage("قائمة المشاريع الأخيرة فارغة بالفعل");
+                return;
+              }
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text("مسح قائمة الأخيرة؟"),
+                  content: const Text("سيؤدي ذلك إلى إزالة المشاريع من القائمة فقط، ولن يحذف الملفات المحفوظة من الجهاز."),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text("إلغاء")),
+                    FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text("مسح القائمة")),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
               final preferences = await SharedPreferences.getInstance();
               await preferences.remove(_ProjectStore._recentKey);
               if (mounted) setState(() => _recent.clear());
@@ -952,7 +994,7 @@ class _NovaEditorState extends State<NovaEditor> {
       final file = File("${directory.path}/nova_$stamp.${asJpeg ? "jpg" : "png"}");
       await file.writeAsBytes(bytes, flush: true);
       await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
-    } on Exception catch (error) {
+    } catch (error) {
       if (mounted) message("تعذر تصدير الصورة: $error");
     } finally {
       overlay?.dispose();
@@ -979,8 +1021,8 @@ class _NovaEditorState extends State<NovaEditor> {
       final path = await completer.future;
       if (path == null) throw StateError("تعذر حفظ الفيديو بعد القص");
       await Share.shareXFiles([XFile(path)], text: "تم التصدير من NOVA Studio");
-    } on Exception catch (error) {
-      message("تعذر تصدير الفيديو: $error");
+    } catch (error) {
+      if (mounted) message("تعذر تصدير الفيديو: $error");
     } finally {
       if (mounted) setState(() => exporting = false);
     }
@@ -1194,7 +1236,7 @@ class _NovaEditorState extends State<NovaEditor> {
       (Icons.auto_awesome, "الفلاتر"),
       (Icons.text_fields, "النص"),
       (Icons.crop, "القص"),
-      (Icons.graphic_eq, "الصوت"),
+      (Icons.volume_up_outlined, "صوت المعاينة"),
     ];
     final buttons = List.generate(tools.length, (index) {
       final active = index == toolIndex;
@@ -1412,7 +1454,7 @@ class _NovaEditorState extends State<NovaEditor> {
               trimmer.videoPlayerController?.setVolume(value);
               setState(() {});
             }),
-            const Text("حرّك مقابض الشريط السفلي لاختيار بداية ونهاية المقطع.", style: TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
+            const Text("هذه الأدوات تتحكم في سرعة ومستوى صوت المعاينة فقط. إضافة موسيقى أو مزج مسارات صوتية غير متاح بعد.", style: TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
           ] else if (toolIndex == 5)
             const Text("استورد فيديو للوصول إلى أدوات القص والصوت."),
           ],
@@ -1487,7 +1529,7 @@ class _NovaEditorState extends State<NovaEditor> {
               ],
             )
           else
-            const SizedBox(height: 44, child: Center(child: Text("مسار الوسائط", style: TextStyle(fontSize: 10, color: Color(0xffa7aab4))))),
+            const SizedBox(height: 44, child: Center(child: Text("تحديد المقطع", style: TextStyle(fontSize: 10, color: Color(0xffa7aab4))))),
           Expanded(
             child: isVideo && trimmer.isVideoInitialized
                 ? Padding(
