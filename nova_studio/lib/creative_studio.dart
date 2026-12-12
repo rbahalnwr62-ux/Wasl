@@ -42,7 +42,7 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
       ? img.copyResize(decoded,
           width: decoded.width >= decoded.height ? 2400 : null,
           height: decoded.height > decoded.width ? 2400 : null)
-      : img.copy(decoded);
+      : img.Image.from(decoded);
     var low = 255.0, high = 0.0, total = 0.0;
     final sampleStep = math.max(1, math.sqrt(output.width * output.height / 12000).round());
     var samples = 0;
