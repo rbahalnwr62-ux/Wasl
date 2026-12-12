@@ -105,6 +105,40 @@ img.Image _renderImageInBackground(
   return value;
 }
 
+
+/// Keep Isolate.run closures at library scope so they capture only the
+/// plain data arguments, never a State/BuildContext/Flutter binding.
+Future<img.Image> _decodeImageOnIsolate(Uint8List bytes) =>
+    Isolate.run(() => _decodeAndResizeImage(bytes));
+
+Future<img.Image> _renderImageOnIsolate(
+  img.Image source, {
+  required int rotation,
+  required bool flipped,
+  required bool flipVertical,
+  required String cropRatio,
+  required double brightness,
+  required double contrast,
+  required double saturation,
+  required double hue,
+  required double blur,
+  required String filter,
+  required Map<String, double> colorGrade,
+}) => Isolate.run(() => _renderImageInBackground(
+  source,
+  rotation: rotation,
+  flipped: flipped,
+  flipVertical: flipVertical,
+  cropRatio: cropRatio,
+  brightness: brightness,
+  contrast: contrast,
+  saturation: saturation,
+  hue: hue,
+  blur: blur,
+  filter: filter,
+  colorGrade: colorGrade,
+));
+
 void main() => runApp(const NovaApp());
 
 class NovaApp extends StatefulWidget {
@@ -954,7 +988,7 @@ class _NovaEditorState extends State<NovaEditor> {
       } else {
         final bytes = await File(project.path).readAsBytes();
         if (bytes.isEmpty) throw const FormatException("ملف الصورة فارغ");
-        source = await Isolate.run(() => _decodeAndResizeImage(bytes));
+        source = await _decodeImageOnIsolate(bytes);
         renderImage();
         if (mounted) {
           setState(() {
@@ -1214,7 +1248,7 @@ class _NovaEditorState extends State<NovaEditor> {
     final filterValue = filter;
     final gradeValue = Map<String, double>.from(colorGrade.toJson());
     try {
-      final value = await Isolate.run(() => _renderImageInBackground(
+      final value = await _renderImageOnIsolate(
         input,
         rotation: rotationValue,
         flipped: flippedValue,
@@ -1227,7 +1261,7 @@ class _NovaEditorState extends State<NovaEditor> {
         blur: blurValue,
         filter: filterValue,
         colorGrade: gradeValue,
-      ));
+      );
       if (!mounted || generation != _renderGeneration) return;
       setState(() {
         result = value;
