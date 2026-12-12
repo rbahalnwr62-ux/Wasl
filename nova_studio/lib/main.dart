@@ -11,29 +11,61 @@ import "package:path_provider/path_provider.dart";
 import "package:share_plus/share_plus.dart";
 import "package:shared_preferences/shared_preferences.dart";
 import "package:video_trimmer/video_trimmer.dart";
+import "timeline/timeline_models.dart";
+import "timeline/timeline_panel.dart";
 
 void main() => runApp(const NovaApp());
 
-class NovaApp extends StatelessWidget {
+class NovaApp extends StatefulWidget {
   const NovaApp({super.key});
+  @override
+  State<NovaApp> createState() => _NovaAppState();
+}
+
+class _NovaAppState extends State<NovaApp> {
+  ThemeMode _themeMode = ThemeMode.dark;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: "NOVA Studio",
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xff090a0d),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xff9182ff),
-          surface: Color(0xff111318),
-        ),
-      ),
-      home: const NovaHome(),
+  void initState() {
+    super.initState();
+    _loadTheme();
+  }
+
+  Future<void> _loadTheme() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _themeMode = prefs.getString("nova.themeMode") == "light" ? ThemeMode.light : ThemeMode.dark);
+  }
+
+  Future<void> _setTheme(ThemeMode mode) async {
+    setState(() => _themeMode = mode);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString("nova.themeMode", mode == ThemeMode.light ? "light" : "dark");
+  }
+
+  ThemeData _buildTheme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xff8878fa), brightness: brightness,
+      surface: dark ? const Color(0xff111318) : const Color(0xfff7f6fc));
+    return ThemeData(
+      useMaterial3: true, brightness: brightness, colorScheme: scheme,
+      scaffoldBackgroundColor: dark ? const Color(0xff090a0d) : const Color(0xfff4f3f9),
+      appBarTheme: AppBarTheme(backgroundColor: dark ? const Color(0xff090a0d) : const Color(0xfff4f3f9),
+        foregroundColor: dark ? Colors.white : const Color(0xff171525)),
+      navigationBarTheme: NavigationBarThemeData(backgroundColor: dark ? const Color(0xff101116) : Colors.white),
+      inputDecorationTheme: InputDecorationTheme(filled: true,
+        fillColor: dark ? const Color(0xff1b1d26) : const Color(0xffebe9f3),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false, title: "NOVA Studio",
+    theme: _buildTheme(Brightness.light), darkTheme: _buildTheme(Brightness.dark),
+    themeMode: _themeMode,
+    home: NovaHome(themeMode: _themeMode, onThemeModeChanged: _setTheme),
+  );
 }
 
 class _ProjectRecord {
@@ -121,10 +153,41 @@ class _ProjectStore {
     final json = jsonEncode(entries.take(12).map((item) => item.toJson()).toList());
     await preferences.setString(_recentKey, json);
   }
+
+  Future<_ProjectRecord> rename(_ProjectRecord record, String name) async {
+    final updated = _ProjectRecord(
+      path: record.path,
+      name: name.trim(),
+      isVideo: record.isVideo,
+      savedAt: record.savedAt,
+    );
+    final preferences = await SharedPreferences.getInstance();
+    final entries = await readRecent();
+    final next = entries.map((item) => item.path == record.path ? updated : item).toList();
+    await preferences.setString(
+      _recentKey,
+      jsonEncode(next.map((item) => item.toJson()).toList()),
+    );
+    return updated;
+  }
+
+  Future<void> remove(_ProjectRecord record) async {
+    final preferences = await SharedPreferences.getInstance();
+    final entries = await readRecent();
+    entries.removeWhere((item) => item.path == record.path);
+    await preferences.setString(
+      _recentKey,
+      jsonEncode(entries.map((item) => item.toJson()).toList()),
+    );
+    final file = File(record.path);
+    if (await file.exists()) await file.delete();
+  }
 }
 
 class NovaHome extends StatefulWidget {
-  const NovaHome({super.key});
+  const NovaHome({super.key, required this.themeMode, required this.onThemeModeChanged});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
 
   @override
   State<NovaHome> createState() => _NovaHomeState();
@@ -214,7 +277,7 @@ class _NovaHomeState extends State<NovaHome> {
         body: SafeArea(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
-            child: _tab == 0 ? _homePage() : _tab == 1 ? _projectsPage() : _settingsPage(),
+            child: _tab == 0 ? _homePage() : _projectsPage(),
           ),
         ),
         bottomNavigationBar: NavigationBar(
@@ -223,7 +286,6 @@ class _NovaHomeState extends State<NovaHome> {
           destinations: const [
             NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: "الرئيسية"),
             NavigationDestination(icon: Icon(Icons.folder_open_outlined), selectedIcon: Icon(Icons.folder_rounded), label: "مشاريعي"),
-            NavigationDestination(icon: Icon(Icons.tune_rounded), selectedIcon: Icon(Icons.tune), label: "الإعدادات"),
           ],
         ),
       ),
@@ -259,8 +321,11 @@ class _NovaHomeState extends State<NovaHome> {
                 ],
               ),
             ),
-            IconButton(onPressed: () => setState(() => _tab = 2), icon: const Icon(Icons.settings_outlined)),
-            const CircleAvatar(radius: 17, backgroundColor: Color(0xff242333), child: Icon(Icons.person_outline, size: 18)),
+            IconButton(
+              tooltip: "الإعدادات",
+              onPressed: _openSettings,
+              icon: const Icon(Icons.settings_outlined),
+            ),
           ],
         ),
       );
@@ -268,7 +333,7 @@ class _NovaHomeState extends State<NovaHome> {
   Widget _heroCard() => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18),
         child: Container(
-          height: 190,
+          height: 204,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(26),
             gradient: const LinearGradient(
@@ -410,7 +475,59 @@ class _NovaHomeState extends State<NovaHome> {
                     leading: Icon(project.isVideo ? Icons.movie_outlined : Icons.image_outlined, color: const Color(0xff9a8cff)),
                     title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(_relativeDate(project.savedAt)),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: "إدارة المشروع",
+                      onSelected: (action) async {
+                        if (action == "rename") {
+                          final controller = TextEditingController(text: project.name);
+                          final name = await showDialog<String>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text("إعادة تسمية المشروع"),
+                              content: TextField(
+                                controller: controller,
+                                autofocus: true,
+                                maxLength: 60,
+                                decoration: const InputDecoration(hintText: "اسم المشروع"),
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("إلغاء")),
+                                FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text), child: const Text("حفظ")),
+                              ],
+                            ),
+                          );
+                          controller.dispose();
+                          if (name == null || name.trim().isEmpty || !mounted) return;
+                          final updated = await _store.rename(project, name);
+                          if (mounted) setState(() {
+                            _recent = _recent.map((item) => item.path == project.path ? updated : item).toList();
+                          });
+                        } else if (action == "delete") {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text("حذف المشروع؟"),
+                              content: const Text("سيُحذف الملف المحفوظ من مساحة NOVA على هذا الجهاز."),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text("إلغاء")),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xffa83e4b)),
+                                  onPressed: () => Navigator.pop(dialogContext, true),
+                                  child: const Text("حذف"),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true) return;
+                          await _store.remove(project);
+                          if (mounted) setState(() => _recent.removeWhere((item) => item.path == project.path));
+                        }
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: "rename", child: Text("إعادة تسمية")),
+                        PopupMenuItem(value: "delete", child: Text("حذف المشروع")),
+                      ],
+                    ),
                     onTap: () => _openProject(project),
                   );
                 },
@@ -419,24 +536,59 @@ class _NovaHomeState extends State<NovaHome> {
         ],
       );
 
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            appBar: AppBar(title: const Text("الإعدادات")),
+            body: _settingsPage(),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _settingsPage() => ListView(
         key: const ValueKey("settings"),
         padding: const EdgeInsets.all(20),
         children: [
-          _homeHeader(),
-          const Text("الإعدادات", style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+          const Text("خصص تجربة NOVA Studio كما تحب",
+              style: TextStyle(color: Color(0xff9297a4), fontSize: 12)),
+          const SizedBox(height: 22),
+          Card(child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [Icon(Icons.palette_outlined), SizedBox(width: 10), Text("المظهر", style: TextStyle(fontWeight: FontWeight.w700))]),
+              const SizedBox(height: 14),
+              Row(children: [
+                Expanded(child: _ThemeChoice(icon: Icons.dark_mode_outlined, label: "ليلي",
+                  selected: widget.themeMode == ThemeMode.dark, onTap: () => widget.onThemeModeChanged(ThemeMode.dark))),
+                const SizedBox(width: 10),
+                Expanded(child: _ThemeChoice(icon: Icons.light_mode_outlined, label: "نهاري",
+                  selected: widget.themeMode == ThemeMode.light, onTap: () => widget.onThemeModeChanged(ThemeMode.light))),
+              ]),
+            ]),
+          )),
+          const SizedBox(height: 22),
+          const Text("مزايا NOVA", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          const _FeatureRow(icon: Icons.auto_awesome, title: "تحرير إبداعي",
+              detail: "فلاتر وتأثيرات وتعديلات قابلة للتراجع والإعادة"),
+          const _FeatureRow(icon: Icons.text_fields, title: "أدوات النص",
+              detail: "تنسيق النص والألوان والخلفيات والخطوط"),
+          const _FeatureRow(icon: Icons.compare, title: "مقارنة قبل وبعد",
+              detail: "اضغط مطولاً على المعاينة لمقارنة الأصل بالتعديل"),
+          const _FeatureRow(icon: Icons.folder_copy_outlined, title: "إدارة المشاريع",
+              detail: "استيراد المشاريع وإعادة تسميتها وحذفها"),
+          const _FeatureRow(icon: Icons.high_quality_outlined, title: "تصدير الصور",
+              detail: "حفظ بصيغ PNG وJPEG ومشاركة النتيجة"),
+          const _FeatureRow(icon: Icons.shield_outlined, title: "خصوصية الملفات",
+              detail: "تُحفظ المشاريع محلياً داخل مساحة التطبيق على جهازك"),
           const SizedBox(height: 18),
-          const ListTile(leading: Icon(Icons.lock_outline), title: Text("خصوصية الملفات"), subtitle: Text("تتم معالجة الوسائط على جهازك")),
-          const ListTile(leading: Icon(Icons.info_outline), title: Text("عن NOVA Studio"), subtitle: Text("إصدار 1.0.0")),
-          ListTile(
-            leading: const Icon(Icons.delete_sweep_outlined),
-            title: const Text("مسح قائمة الأخيرة"),
-            onTap: () async {
-              final preferences = await SharedPreferences.getInstance();
-              await preferences.remove(_ProjectStore._recentKey);
-              if (mounted) setState(() => _recent.clear());
-            },
-          ),
+          const Center(child: Text("NOVA STUDIO  •  CREATE WITHOUT LIMITS",
+            style: TextStyle(fontSize: 9, letterSpacing: 1.2, color: Color(0xff9297a4)))),
         ],
       );
 
@@ -447,6 +599,26 @@ class _NovaHomeState extends State<NovaHome> {
     if (age.inDays < 1) return "قبل ${age.inHours} س";
     return "قبل ${age.inDays} ي";
   }
+}
+
+class _ThemeChoice extends StatelessWidget {
+  const _ThemeChoice({required this.icon, required this.label, required this.selected, required this.onTap});
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: onTap,
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(vertical: 15),
+      backgroundColor: selected ? Theme.of(context).colorScheme.primaryContainer : null,
+      side: BorderSide(color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor),
+    ),
+    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Icon(icon, size: 18), const SizedBox(width: 8), Text(label),
+    ]),
+  );
 }
 
 class _CreateCard extends StatelessWidget {
@@ -512,11 +684,16 @@ class _EditSnapshot {
         required this.blur,
         required this.rotation,
         required this.flipped,
+        required this.flipVertical,
         required this.cropRatio,
         required this.filter,
         required this.overlayText,
         required this.textColor,
         required this.textSize,
+        required this.textBold,
+        required this.textItalic,
+        required this.textBackground,
+        required this.textFont,
       });
 
       final double brightness;
@@ -526,11 +703,16 @@ class _EditSnapshot {
       final double blur;
       final int rotation;
       final bool flipped;
+      final bool flipVertical;
       final String cropRatio;
       final String filter;
       final String overlayText;
       final Color textColor;
       final double textSize;
+      final bool textBold;
+      final bool textItalic;
+      final bool textBackground;
+      final String textFont;
 }
 
 class NovaEditor extends StatefulWidget {
@@ -552,6 +734,7 @@ class _NovaEditorState extends State<NovaEditor> {
   String? renderError;
   bool loadingMedia = true;
   bool exporting = false;
+  bool comparingOriginal = false;
   bool playingTrim = false;
   double trimStart = 0;
   double trimEnd = 0;
@@ -564,14 +747,22 @@ class _NovaEditorState extends State<NovaEditor> {
   double blur = 0;
   int rotation = 0;
   bool flipped = false;
+  bool flipVertical = false;
   String cropRatio = "حر";
   String filter = "طبيعي";
   String overlayText = "";
   Color textColor = Colors.white;
   double textSize = 48;
+  bool textBold = true;
+  bool textItalic = false;
+  bool textBackground = false;
+  String textFont = "افتراضي";
   int toolIndex = 0;
   final List<_EditSnapshot> undoStack = [];
   final List<_EditSnapshot> redoStack = [];
+  TimelineProject? timelineProject;
+  String? selectedTimelineClipId;
+  int timelinePlayheadMs = 0;
 
   @override
   void initState() {
@@ -588,7 +779,30 @@ class _NovaEditorState extends State<NovaEditor> {
   Future<void> _loadProject(_ProjectRecord project) async {
     setState(() {
       loadingMedia = true;
+      comparingOriginal = false;
       renderError = null;
+      source = null;
+      result = null;
+      brightness = 0;
+      contrast = 1;
+      saturation = 1;
+      hue = 0;
+      blur = 0;
+      rotation = 0;
+      flipped = false;
+      flipVertical = false;
+      cropRatio = "حر";
+      filter = "طبيعي";
+      overlayText = "";
+      textColor = Colors.white;
+      textSize = 48;
+      textBold = true;
+      textItalic = false;
+      textBackground = false;
+      textFont = "افتراضي";
+      trimStart = 0;
+      trimEnd = 0;
+      playingTrim = false;
     });
     try {
       selected = XFile(project.path, name: project.name);
@@ -601,22 +815,172 @@ class _NovaEditorState extends State<NovaEditor> {
           setState(() {
             trimStart = 0;
             trimEnd = duration.toDouble();
+            timelineProject = _createTimelineProject(project, duration);
+            timelinePlayheadMs = 0;
+            selectedTimelineClipId = 'clip-primary';
           });
         }
       } else {
-        final decoded = img.decodeImage(await File(project.path).readAsBytes());
-        if (decoded == null) throw const FormatException("Invalid image");
-        source = img.copyResize(
-          decoded,
-          width: decoded.width > 2400 ? 2400 : null,
-        );
+        final bytes = await File(project.path).readAsBytes();
+        if (bytes.isEmpty) throw const FormatException("ملف الصورة فارغ");
+        final decoded = img.decodeImage(bytes);
+        if (decoded == null || decoded.width < 1 || decoded.height < 1) {
+          throw const FormatException("صيغة الصورة غير مدعومة أو أبعادها غير صالحة");
+        }
+        // Resize only when necessary. Passing null for both dimensions causes
+        // ImageException: Invalid size for ordinary images.
+        if (decoded.width > 2400 || decoded.height > 2400) {
+          source = img.copyResize(
+            decoded,
+            width: decoded.width >= decoded.height ? 2400 : null,
+            height: decoded.height > decoded.width ? 2400 : null,
+          );
+        } else {
+          source = decoded;
+        }
         renderImage();
+        if (mounted) {
+          setState(() {
+            timelineProject = _createTimelineProject(project, 5000);
+            timelinePlayheadMs = 0;
+            selectedTimelineClipId = 'clip-primary';
+          });
+        }
       }
-    } on Exception catch (error) {
+    } catch (error) {
       if (mounted) setState(() => renderError = error.toString());
     } finally {
       if (mounted) setState(() => loadingMedia = false);
     }
+  }
+
+
+  TimelineProject _createTimelineProject(_ProjectRecord record, int durationMs) {
+    final mediaKind = record.isVideo ? TrackKind.video : TrackKind.image;
+    final mediaTrack = TimelineTrack(
+      id: 'track-primary',
+      kind: mediaKind,
+      name: record.isVideo ? 'الفيديو الرئيسي' : 'الصورة',
+      clips: [
+        TimelineClip(
+          id: 'clip-primary',
+          sourcePath: record.path,
+          startMs: 0,
+          sourceInMs: 0,
+          sourceOutMs: durationMs > 0 ? durationMs : 5000,
+        ),
+      ],
+    );
+    return TimelineProject(id: 'nova-timeline', tracks: [
+      mediaTrack,
+      TimelineTrack(id: 'track-overlay', kind: TrackKind.overlay, name: 'طبقات إضافية', clips: const []),
+      TimelineTrack(id: 'track-text', kind: TrackKind.text, name: 'النصوص', clips: const []),
+      TimelineTrack(id: 'track-audio', kind: TrackKind.audio, name: 'الصوت والموسيقى', clips: const []),
+      TimelineTrack(id: 'track-effects', kind: TrackKind.effect, name: 'المؤثرات', clips: const []),
+    ]);
+  }
+
+  void _seekTimeline(int milliseconds) {
+    final project = timelineProject;
+    if (project == null) return;
+    final bounded = milliseconds.clamp(0, project.durationMs).toInt();
+    setState(() {
+      timelinePlayheadMs = bounded;
+      timelineProject = project.copyWith(playheadMs: bounded);
+    });
+    if (isVideo) {
+      trimmer.videoPlayerController?.seekTo(Duration(milliseconds: bounded));
+    }
+  }
+
+  void _moveTimelineClip(String trackId, String clipId, int newStartMs) {
+    final project = timelineProject;
+    if (project == null) return;
+    try {
+      setState(() {
+        timelineProject = project.moveClip(
+          trackId: trackId,
+          clipId: clipId,
+          newStartMs: newStartMs,
+        );
+        selectedTimelineClipId = clipId;
+      });
+    } catch (error) {
+      message('تعذر تحريك المقطع: $error');
+    }
+  }
+
+  void _splitTimelineClip() {
+    final project = timelineProject;
+    final clipId = selectedTimelineClipId;
+    if (project == null || clipId == null) return;
+    TimelineTrack? targetTrack;
+    for (final track in project.tracks) {
+      if (track.clips.any((clip) => clip.id == clipId)) {
+        targetTrack = track;
+        break;
+      }
+    }
+    if (targetTrack == null) return;
+    try {
+      final newId = 'clip-' + DateTime.now().microsecondsSinceEpoch.toString();
+      setState(() {
+        timelineProject = project.splitClip(
+          trackId: targetTrack!.id,
+          clipId: clipId,
+          playheadMs: timelinePlayheadMs,
+          newClipId: newId,
+        );
+        selectedTimelineClipId = newId;
+      });
+      message('تم تقسيم المقطع في الخط الزمني');
+    } catch (error) {
+      message('لا يمكن تقسيم المقطع هنا: $error');
+    }
+  }
+
+  Widget _timelineEditor() {
+    final project = timelineProject;
+    if (project == null) {
+      return const Center(child: Text('يتم تجهيز الخط الزمني...'));
+    }
+    return Column(children: [
+      if (isVideo && trimmer.isVideoInitialized)
+        SizedBox(
+          height: 34,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _seekTimeline(0),
+                icon: const Icon(Icons.skip_previous_rounded, size: 18),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: _togglePlayback,
+                icon: Icon(playingTrim ? Icons.pause_rounded : Icons.play_arrow_rounded),
+              ),
+              Text(
+                _timecode(Duration(milliseconds: timelinePlayheadMs)) +
+                    ' / ' + _timecode(Duration(milliseconds: project.durationMs)),
+                style: const TextStyle(fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+      Expanded(
+        child: TimelinePanel(
+          project: project,
+          playheadMs: timelinePlayheadMs,
+          selectedClipId: selectedTimelineClipId,
+          onSeek: _seekTimeline,
+          onSelectClip: (id) => setState(() => selectedTimelineClipId = id),
+          onMoveClip: _moveTimelineClip,
+          onSplit: _splitTimelineClip,
+        ),
+      ),
+    ]);
   }
 
   Future<void> _importImage() async {
@@ -659,9 +1023,11 @@ class _NovaEditorState extends State<NovaEditor> {
 
   void renderImage() {
     if (source == null) return;
+    try {
     img.Image value = source!.clone();
     if (rotation != 0) value = img.copyRotate(value, angle: rotation);
     if (flipped) value = img.flipHorizontal(value);
+    if (flipVertical) value = img.flipVertical(value);
     value = _cropImage(value, cropRatio);
     if (brightness != 0 || contrast != 1) {
       value = img.adjustColor(value, brightness: brightness, contrast: contrast);
@@ -686,9 +1052,61 @@ class _NovaEditorState extends State<NovaEditor> {
       case "ناعم":
         value = img.adjustColor(value, brightness: 0.08, contrast: 0.82, saturation: 0.82);
         break;
+      case "درامي":
+        value = img.adjustColor(value, contrast: 1.32, saturation: 1.18);
+        break;
+      case "باهت":
+        value = img.adjustColor(value, brightness: 0.04, contrast: 0.78, saturation: 0.62);
+        break;
+      case "دافئ":
+        value = img.adjustColor(value, hue: 12, saturation: 1.08, brightness: 0.02);
+        break;
+      case "بارد":
+        value = img.adjustColor(value, hue: -12, saturation: 1.04);
+        break;
     }
 
-    setState(() => result = value);
+    if (value.width < 1 || value.height < 1) {
+      throw StateError("نتيجة التعديل لها أبعاد غير صالحة");
+    }
+    if (mounted) {
+      setState(() {
+        result = value;
+        renderError = null;
+      });
+    }
+    } catch (error) {
+      if (mounted) {
+        setState(() => renderError = error.toString());
+        message("تعذر تطبيق التعديلات: $error");
+      }
+    }
+  }
+
+  void _resetEdits() {
+    if (source == null || isVideo) return;
+    _saveUndoPoint();
+    setState(() {
+      brightness = 0;
+      contrast = 1;
+      saturation = 1;
+      hue = 0;
+      blur = 0;
+      rotation = 0;
+      flipped = false;
+      flipVertical = false;
+      cropRatio = "حر";
+      filter = "طبيعي";
+      overlayText = "";
+      textColor = Colors.white;
+      textSize = 48;
+      textBold = true;
+      textItalic = false;
+      textBackground = false;
+      textFont = "افتراضي";
+    });
+    renderImage();
+    message("تمت إعادة ضبط تعديلات الصورة");
   }
 
   img.Image _cropImage(img.Image image, String ratioName) {
@@ -730,11 +1148,16 @@ class _NovaEditorState extends State<NovaEditor> {
         blur: blur,
         rotation: rotation,
         flipped: flipped,
+        flipVertical: flipVertical,
         cropRatio: cropRatio,
         filter: filter,
         overlayText: overlayText,
         textColor: textColor,
         textSize: textSize,
+        textBold: textBold,
+        textItalic: textItalic,
+        textBackground: textBackground,
+        textFont: textFont,
       );
 
   void _saveUndoPoint() {
@@ -752,11 +1175,16 @@ class _NovaEditorState extends State<NovaEditor> {
       blur = snapshot.blur;
       rotation = snapshot.rotation;
       flipped = snapshot.flipped;
+      flipVertical = snapshot.flipVertical;
       cropRatio = snapshot.cropRatio;
       filter = snapshot.filter;
       overlayText = snapshot.overlayText;
       textColor = snapshot.textColor;
       textSize = snapshot.textSize;
+      textBold = snapshot.textBold;
+      textItalic = snapshot.textItalic;
+      textBackground = snapshot.textBackground;
+      textFont = snapshot.textFont;
     });
     renderImage();
   }
@@ -775,47 +1203,73 @@ class _NovaEditorState extends State<NovaEditor> {
 
   Future<void> exportImage() async {
     if (result == null) return message("اختر صورة أولًا");
-    var export = result!.clone();
-    if (overlayText.trim().isNotEmpty) {
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: overlayText,
-          style: TextStyle(
-            fontSize: textSize * export.width / 360,
-            color: textColor,
-            fontWeight: FontWeight.w800,
-            shadows: const [
-              Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3)),
-            ],
+    if (exporting) return;
+    setState(() => exporting = true);
+    ui.Image? overlay;
+    try {
+      var export = result!.clone();
+      if (overlayText.trim().isNotEmpty) {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        final textPainter = TextPainter(
+          text: TextSpan(
+            text: overlayText,
+            style: TextStyle(
+              fontSize: textSize * export.width / 360,
+              color: textColor,
+              fontWeight: textBold ? FontWeight.w800 : FontWeight.w400,
+              fontStyle: textItalic ? FontStyle.italic : FontStyle.normal,
+              fontFamily: textFont == "Serif" ? "serif" : textFont == "Monospace" ? "monospace" : null,
+              backgroundColor: textBackground ? const Color(0x99000000) : null,
+              shadows: const [
+                Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3)),
+              ],
+            ),
           ),
-        ),
-        textDirection: TextDirection.rtl,
-        textAlign: TextAlign.center,
-        maxLines: 3,
-      )..layout(maxWidth: export.width * 0.88);
-      textPainter.paint(
-        canvas,
-        Offset(
-          (export.width - textPainter.width) / 2,
-          export.height * 0.82 - textPainter.height / 2,
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.center,
+          maxLines: 3,
+        )..layout(maxWidth: export.width * 0.88);
+        textPainter.paint(
+          canvas,
+          Offset(
+            (export.width - textPainter.width) / 2,
+            export.height * 0.82 - textPainter.height / 2,
+          ),
+        );
+        overlay = await recorder.endRecording().toImage(export.width, export.height);
+        final png = await overlay.toByteData(format: ui.ImageByteFormat.png);
+        if (png != null) {
+          final layer = img.decodePng(png.buffer.asUint8List());
+          if (layer != null) export = img.compositeImage(export, layer);
+        }
+      }
+      final asJpeg = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text("صيغة تصدير الصورة"),
+          content: const Text("اختر الصيغة المناسبة للحفظ والمشاركة."),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text("PNG بجودة كاملة")),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text("JPEG بحجم أصغر")),
+          ],
         ),
       );
-      final overlay = await recorder.endRecording().toImage(export.width, export.height);
-      final png = await overlay.toByteData(format: ui.ImageByteFormat.png);
-      if (png != null) {
-        final layer = img.decodePng(png.buffer.asUint8List());
-        if (layer != null) export = img.compositeImage(export, layer);
-      }
-      overlay.dispose();
+      if (asJpeg == null) return;
+      final bytes = Uint8List.fromList(
+        asJpeg ? img.encodeJpg(export, quality: 92) : img.encodePng(export),
+      );
+      final directory = await getApplicationDocumentsDirectory();
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final file = File("${directory.path}/nova_$stamp.${asJpeg ? "jpg" : "png"}");
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
+    } catch (error) {
+      if (mounted) message("تعذر تصدير الصورة: $error");
+    } finally {
+      overlay?.dispose();
+      if (mounted) setState(() => exporting = false);
     }
-    final bytes = Uint8List.fromList(img.encodePng(export));
-    final directory = await getApplicationDocumentsDirectory();
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    final file = File("${directory.path}/nova_$stamp.png");
-    await file.writeAsBytes(bytes);
-    await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
   }
 
   Future<void> exportVideo() async {
@@ -837,8 +1291,8 @@ class _NovaEditorState extends State<NovaEditor> {
       final path = await completer.future;
       if (path == null) throw StateError("تعذر حفظ الفيديو بعد القص");
       await Share.shareXFiles([XFile(path)], text: "تم التصدير من NOVA Studio");
-    } on Exception catch (error) {
-      message("تعذر تصدير الفيديو: $error");
+    } catch (error) {
+      if (mounted) message("تعذر تصدير الفيديو: $error");
     } finally {
       if (mounted) setState(() => exporting = false);
     }
@@ -873,6 +1327,11 @@ class _NovaEditorState extends State<NovaEditor> {
               onPressed: redoStack.isEmpty ? null : _redo,
               tooltip: "إعادة",
               icon: const Icon(Icons.redo_rounded),
+            ),
+            IconButton(
+              onPressed: source == null || isVideo ? null : _resetEdits,
+              tooltip: "إعادة ضبط التعديلات",
+              icon: const Icon(Icons.restart_alt_rounded),
             ),
             PopupMenuButton<String>(
               tooltip: "إضافة وسائط",
@@ -911,7 +1370,7 @@ class _NovaEditorState extends State<NovaEditor> {
               child: Column(
                 children: [
                   Expanded(child: preview()),
-                  SizedBox(height: 128, child: timeline()),
+                  SizedBox(height: 230, child: _timelineEditor()),
                 ],
               ),
             ),
@@ -940,6 +1399,8 @@ class _NovaEditorState extends State<NovaEditor> {
               const Text("تعذر فتح الوسائط"),
               const SizedBox(height: 8),
               Text(renderError!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
+              const SizedBox(height: 10),
+              FilledButton.icon(onPressed: _importImage, icon: const Icon(Icons.refresh), label: const Text("اختيار صورة أخرى")),
               TextButton(onPressed: () => Navigator.pop(context), child: const Text("العودة للرئيسية")),
             ],
           ),
@@ -992,17 +1453,31 @@ class _NovaEditorState extends State<NovaEditor> {
       );
     }
     if (result == null) return const SizedBox();
+    final previewImage = comparingOriginal ? source! : result!;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Image.memory(
-              Uint8List.fromList(img.encodePng(result!)),
-              fit: BoxFit.contain,
-            ),
-            if (overlayText.trim().isNotEmpty)
+        child: GestureDetector(
+          onLongPressStart: (_) => setState(() => comparingOriginal = true),
+          onLongPressEnd: (_) => setState(() => comparingOriginal = false),
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Image.memory(
+                Uint8List.fromList(img.encodePng(previewImage)),
+                fit: BoxFit.contain,
+              ),
+              if (comparingOriginal)
+                const Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Chip(
+                    avatar: Icon(Icons.compare, size: 16),
+                    label: Text("الصورة الأصلية"),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+            if (!comparingOriginal && overlayText.trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 26),
                 child: Text(
@@ -1013,7 +1488,10 @@ class _NovaEditorState extends State<NovaEditor> {
                   style: TextStyle(
                     fontSize: textSize.clamp(16, 48).toDouble(),
                     color: textColor,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: textBold ? FontWeight.w800 : FontWeight.w400,
+                    fontStyle: textItalic ? FontStyle.italic : FontStyle.normal,
+                    fontFamily: textFont == "Serif" ? "serif" : textFont == "Monospace" ? "monospace" : null,
+                    backgroundColor: textBackground ? const Color(0x99000000) : null,
                     shadows: const [
                       Shadow(
                         color: Colors.black87,
@@ -1024,7 +1502,8 @@ class _NovaEditorState extends State<NovaEditor> {
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1037,7 +1516,7 @@ class _NovaEditorState extends State<NovaEditor> {
       (Icons.auto_awesome, "الفلاتر"),
       (Icons.text_fields, "النص"),
       (Icons.crop, "القص"),
-      (Icons.graphic_eq, "الصوت"),
+      (Icons.volume_up_outlined, "صوت المعاينة"),
     ];
     final buttons = List.generate(tools.length, (index) {
       final active = index == toolIndex;
@@ -1152,6 +1631,10 @@ class _NovaEditorState extends State<NovaEditor> {
                 "أبيض وأسود",
                 "حيوي",
                 "ناعم",
+                "درامي",
+                "باهت",
+                "دافئ",
+                "بارد",
               ].map((name) => ChoiceChip(
                     label: Text(name),
                     selected: filter == name,
@@ -1165,30 +1648,34 @@ class _NovaEditorState extends State<NovaEditor> {
           else if (toolIndex == 3) ...[
             TextField(
               onTap: _saveUndoPoint,
-              onChanged: (value) {
-                setState(() => overlayText = value);
-              },
-              decoration: const InputDecoration(hintText: "اكتب نصًا عربيًا"),
+              onChanged: (value) => setState(() => overlayText = value),
+              maxLines: 3,
+              decoration: const InputDecoration(hintText: "اكتب نصًا عربيًا أو أضف عنوانًا"),
             ),
-            slider("حجم النص", textSize, 18, 110, (value) {
-              setState(() => textSize = value);
-            }, onChangeStart: (_) => _saveUndoPoint()),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                Colors.white,
-                Colors.black,
-                const Color(0xff9182ff),
-                const Color(0xfff3c969),
-              ].map((color) => GestureDetector(
-                    onTap: () {
-                      _saveUndoPoint();
-                      setState(() => textColor = color);
-                    },
-                    child: CircleAvatar(radius: 16, backgroundColor: color),
-                  )).toList(),
-            ),
+            const SizedBox(height: 10),
+            const Text("نوع الخط", style: TextStyle(fontSize: 10)),
+            const SizedBox(height: 5),
+            Wrap(spacing: 6, children: ["افتراضي", "Serif", "Monospace"].map((font) =>
+              ChoiceChip(label: Text(font), selected: textFont == font, onSelected: (_) {
+                _saveUndoPoint(); setState(() => textFont = font);
+              })).toList()),
+            slider("حجم النص", textSize, 18, 110, (value) => setState(() => textSize = value), onChangeStart: (_) => _saveUndoPoint()),
+            Wrap(spacing: 6, children: [
+              FilterChip(label: const Text("عريض"), selected: textBold, onSelected: (v) { _saveUndoPoint(); setState(() => textBold = v); }),
+              FilterChip(label: const Text("مائل"), selected: textItalic, onSelected: (v) { _saveUndoPoint(); setState(() => textItalic = v); }),
+              FilterChip(label: const Text("خلفية"), selected: textBackground, onSelected: (v) { _saveUndoPoint(); setState(() => textBackground = v); }),
+            ]),
+            const SizedBox(height: 10),
+            const Text("لون النص", style: TextStyle(fontSize: 10)),
+            const SizedBox(height: 7),
+            Wrap(spacing: 8, children: [
+              Colors.white, Colors.black, const Color(0xff9182ff), const Color(0xfff3c969),
+              const Color(0xff65d6c5), const Color(0xffff8b9a),
+            ].map((color) => GestureDetector(
+              onTap: () { _saveUndoPoint(); setState(() => textColor = color); },
+              child: CircleAvatar(radius: 16, backgroundColor: color,
+                child: textColor == color ? const Icon(Icons.check, size: 15, color: Colors.black) : null),
+            )).toList()),
           ] else if (toolIndex == 4) ...[
             Wrap(
               spacing: 6,
@@ -1223,7 +1710,17 @@ class _NovaEditorState extends State<NovaEditor> {
                 renderImage();
               },
               icon: const Icon(Icons.flip),
-              label: const Text("انعكاس"),
+              label: const Text("قلب أفقي"),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: () {
+                _saveUndoPoint();
+                setState(() => flipVertical = !flipVertical);
+                renderImage();
+              },
+              icon: const Icon(Icons.flip_camera_android_outlined),
+              label: const Text("قلب رأسي"),
             ),
           ] else if (toolIndex == 5 && isVideo) ...[
             FilledButton.tonalIcon(
@@ -1241,7 +1738,7 @@ class _NovaEditorState extends State<NovaEditor> {
               trimmer.videoPlayerController?.setVolume(value);
               setState(() {});
             }),
-            const Text("حرّك مقابض الشريط السفلي لاختيار بداية ونهاية المقطع.", style: TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
+            const Text("هذه الأدوات تتحكم في سرعة ومستوى صوت المعاينة فقط. إضافة موسيقى أو مزج مسارات صوتية غير متاح بعد.", style: TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
           ] else if (toolIndex == 5)
             const Text("استورد فيديو للوصول إلى أدوات القص والصوت."),
           ],
@@ -1316,7 +1813,7 @@ class _NovaEditorState extends State<NovaEditor> {
               ],
             )
           else
-            const SizedBox(height: 44, child: Center(child: Text("مسار الوسائط", style: TextStyle(fontSize: 10, color: Color(0xffa7aab4))))),
+            const SizedBox(height: 44, child: Center(child: Text("تحديد المقطع", style: TextStyle(fontSize: 10, color: Color(0xffa7aab4))))),
           Expanded(
             child: isVideo && trimmer.isVideoInitialized
                 ? Padding(

@@ -41,6 +41,10 @@ mark = [
     (145, 128), (214, 128), (300, 274), (300, 128), (367, 128),
     (367, 384), (299, 384), (212, 236), (212, 384), (145, 384),
 ]
+sparkle = [
+    (360, 70), (372, 94), (396, 106), (372, 118),
+    (360, 142), (348, 118), (324, 106), (348, 94),
+]
 icon_rows = []
 foreground_rows = []
 for y in range(SIZE):
@@ -49,8 +53,8 @@ for y in range(SIZE):
     for x in range(SIZE):
         t = (x + y * 0.45) / (SIZE * 1.45)
         color = (
-            int(103 + (159 - 103) * t),
-            int(83 + (119 - 83) * t),
+            int(68 + (139 - 68) * t),
+            int(84 + (112 - 84) * t),
             int(220 + (255 - 220) * t),
             255,
         )
@@ -66,11 +70,12 @@ for y in range(SIZE):
             rounded = (x - SIZE + radius) ** 2 + (y - SIZE + radius) ** 2 <= radius ** 2
 
         glyph = inside_polygon(x, y, mark)
+        accent = inside_polygon(x, y, sparkle)
         if rounded:
-            icon_row.append((255, 255, 255, 255) if glyph else color)
+            icon_row.append((101, 231, 213, 255) if accent else (255, 255, 255, 255) if glyph else color)
         else:
             icon_row.append((11, 12, 16, 0))
-        foreground_row.append((255, 255, 255, 255) if glyph else (0, 0, 0, 0))
+        foreground_row.append((255, 255, 255, 255) if glyph or accent else (0, 0, 0, 0))
     icon_rows.append(icon_row)
     foreground_rows.append(foreground_row)
 
