@@ -16,6 +16,7 @@ import "timeline/timeline_panel.dart";
 import "timeline/video_export_service.dart";
 import "timeline/image_effects.dart";
 import "timeline/color_adjustments.dart";
+import "creative_studio.dart";
 
 void main() => runApp(const NovaApp());
 
@@ -302,6 +303,8 @@ class _NovaHomeState extends State<NovaHome> {
           SliverToBoxAdapter(child: _heroCard()),
           SliverToBoxAdapter(child: _sectionHeader("ابدأ مشروعًا جديدًا", "اختر نوع الوسائط")),
           SliverToBoxAdapter(child: _createCards()),
+          SliverToBoxAdapter(child: _sectionHeader("استوديو الإبداع", "الذكاء الاصطناعي • القوالب • الكولاج")),
+          SliverToBoxAdapter(child: _creativeStudioCard()),
           SliverToBoxAdapter(child: _sectionHeader("تابع من حيث توقفت", "المشاريع الأخيرة")),
           SliverToBoxAdapter(child: _recentStrip()),
           SliverToBoxAdapter(child: _featureGrid()),
@@ -398,6 +401,34 @@ class _NovaHomeState extends State<NovaHome> {
             const SizedBox(width: 10),
             Expanded(child: _CreateCard(icon: Icons.movie_creation_outlined, title: "تحرير فيديو", detail: "قص • معاينة • حفظ", tint: const Color(0xff51cdbf), onTap: () => _createProject(true))),
           ],
+        ),
+      );
+
+
+  Widget _creativeStudioCard() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [
+                Icon(Icons.auto_awesome, color: Color(0xffa99cff)),
+                SizedBox(width: 8),
+                Expanded(child: Text("AI Studio", style: TextStyle(fontWeight: FontWeight.w800))),
+                Text("جديد", style: TextStyle(fontSize: 10, color: Color(0xff61cdbd))),
+              ]),
+              const SizedBox(height: 5),
+              const Text("تحسين صور بمساعدة تلقائية، قوالب جاهزة، وتصميم كولاج متعدد الصور.",
+                style: TextStyle(fontSize: 10, color: Color(0xff9297a4))),
+              const SizedBox(height: 12),
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const CreativeStudioScreen())),
+                icon: const Icon(Icons.open_in_new, size: 17),
+                label: const Text("فتح استوديو الإبداع"),
+              )),
+            ]),
+          ),
         ),
       );
 
