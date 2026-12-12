@@ -11,6 +11,8 @@ import "package:path_provider/path_provider.dart";
 import "package:share_plus/share_plus.dart";
 import "package:shared_preferences/shared_preferences.dart";
 import "package:video_trimmer/video_trimmer.dart";
+import "timeline/timeline_models.dart";
+import "timeline/timeline_panel.dart";
 
 void main() => runApp(const NovaApp());
 
@@ -758,6 +760,9 @@ class _NovaEditorState extends State<NovaEditor> {
   int toolIndex = 0;
   final List<_EditSnapshot> undoStack = [];
   final List<_EditSnapshot> redoStack = [];
+  TimelineProject? timelineProject;
+  String? selectedTimelineClipId;
+  int timelinePlayheadMs = 0;
 
   @override
   void initState() {
@@ -810,6 +815,9 @@ class _NovaEditorState extends State<NovaEditor> {
           setState(() {
             trimStart = 0;
             trimEnd = duration.toDouble();
+            timelineProject = _createTimelineProject(project, duration);
+            timelinePlayheadMs = 0;
+            selectedTimelineClipId = 'clip-primary';
           });
         }
       } else {
@@ -831,6 +839,13 @@ class _NovaEditorState extends State<NovaEditor> {
           source = decoded;
         }
         renderImage();
+        if (mounted) {
+          setState(() {
+            timelineProject = _createTimelineProject(project, 5000);
+            timelinePlayheadMs = 0;
+            selectedTimelineClipId = 'clip-primary';
+          });
+        }
       }
     } catch (error) {
       if (mounted) setState(() => renderError = error.toString());
