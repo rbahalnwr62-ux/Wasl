@@ -750,15 +750,26 @@ class _NovaEditorState extends State<NovaEditor> {
           });
         }
       } else {
-        final decoded = img.decodeImage(await File(project.path).readAsBytes());
-        if (decoded == null) throw const FormatException("Invalid image");
-        source = img.copyResize(
-          decoded,
-          width: decoded.width > 2400 ? 2400 : null,
-        );
+        final bytes = await File(project.path).readAsBytes();
+        if (bytes.isEmpty) throw const FormatException("ملف الصورة فارغ");
+        final decoded = img.decodeImage(bytes);
+        if (decoded == null || decoded.width < 1 || decoded.height < 1) {
+          throw const FormatException("صيغة الصورة غير مدعومة أو أبعادها غير صالحة");
+        }
+        // Resize only when necessary. Passing null for both dimensions causes
+        // ImageException: Invalid size for ordinary images.
+        if (decoded.width > 2400 || decoded.height > 2400) {
+          source = img.copyResize(
+            decoded,
+            width: decoded.width >= decoded.height ? 2400 : null,
+            height: decoded.height > decoded.width ? 2400 : null,
+          );
+        } else {
+          source = decoded;
+        }
         renderImage();
       }
-    } on Exception catch (error) {
+    } catch (error) {
       if (mounted) setState(() => renderError = error.toString());
     } finally {
       if (mounted) setState(() => loadingMedia = false);
@@ -805,6 +816,7 @@ class _NovaEditorState extends State<NovaEditor> {
 
   void renderImage() {
     if (source == null) return;
+    try {
     img.Image value = source!.clone();
     if (rotation != 0) value = img.copyRotate(value, angle: rotation);
     if (flipped) value = img.flipHorizontal(value);
@@ -847,7 +859,43 @@ class _NovaEditorState extends State<NovaEditor> {
         break;
     }
 
-    setState(() => result = value);
+    if (value.width < 1 || value.height < 1) {
+      throw StateError("نتيجة التعديل لها أبعاد غير صالحة");
+    }
+    if (mounted) {
+      setState(() {
+        result = value;
+        renderError = null;
+      });
+    }
+    } catch (error) {
+      if (mounted) {
+        setState(() => renderError = error.toString());
+        message("تعذر تطبيق التعديلات: $error");
+      }
+    }
+  }
+
+  void _resetEdits() {
+    if (source == null || isVideo) return;
+    _saveUndoPoint();
+    setState(() {
+      brightness = 0;
+      contrast = 1;
+      saturation = 1;
+      hue = 0;
+      blur = 0;
+      rotation = 0;
+      flipped = false;
+      flipVertical = false;
+      cropRatio = "حر";
+      filter = "طبيعي";
+      overlayText = "";
+      textColor = Colors.white;
+      textSize = 48;
+    });
+    renderImage();
+    message("تمت إعادة ضبط تعديلات الصورة");
   }
 
   img.Image _cropImage(img.Image image, String ratioName) {
@@ -1058,6 +1106,11 @@ class _NovaEditorState extends State<NovaEditor> {
               tooltip: "إعادة",
               icon: const Icon(Icons.redo_rounded),
             ),
+            IconButton(
+              onPressed: source == null || isVideo ? null : _resetEdits,
+              tooltip: "إعادة ضبط التعديلات",
+              icon: const Icon(Icons.restart_alt_rounded),
+            ),
             PopupMenuButton<String>(
               tooltip: "إضافة وسائط",
               icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -1124,6 +1177,8 @@ class _NovaEditorState extends State<NovaEditor> {
               const Text("تعذر فتح الوسائط"),
               const SizedBox(height: 8),
               Text(renderError!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, color: Color(0xff9a9daa))),
+              const SizedBox(height: 10),
+              FilledButton.icon(onPressed: _importImage, icon: const Icon(Icons.refresh), label: const Text("اختيار صورة أخرى")),
               TextButton(onPressed: () => Navigator.pop(context), child: const Text("العودة للرئيسية")),
             ],
           ),
