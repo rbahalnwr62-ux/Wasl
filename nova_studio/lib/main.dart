@@ -911,6 +911,58 @@ class _NovaEditorState extends State<NovaEditor> {
     }
   }
 
+  void _duplicateTimelineClip() {
+    final project = timelineProject;
+    final clipId = selectedTimelineClipId;
+    if (project == null || clipId == null) return;
+    TimelineTrack? track;
+    for (final item in project.tracks) {
+      if (item.clips.any((clip) => clip.id == clipId)) {
+        track = item;
+        break;
+      }
+    }
+    if (track == null || track.locked) return;
+    final newId = 'clip-' + DateTime.now().microsecondsSinceEpoch.toString();
+    try {
+      setState(() {
+        timelineProject = project.duplicateClip(
+          trackId: track!.id,
+          clipId: clipId,
+          newClipId: newId,
+        );
+        selectedTimelineClipId = newId;
+      });
+      message('تم تكرار المقطع في الخط الزمني');
+    } catch (error) {
+      message('تعذر تكرار المقطع: $error');
+    }
+  }
+
+  void _removeTimelineClip() {
+    final project = timelineProject;
+    final clipId = selectedTimelineClipId;
+    if (project == null || clipId == null) return;
+    TimelineTrack? track;
+    for (final item in project.tracks) {
+      if (item.clips.any((clip) => clip.id == clipId)) {
+        track = item;
+        break;
+      }
+    }
+    if (track == null || track.locked) return;
+    try {
+      setState(() {
+        timelineProject = project.removeClip(trackId: track!.id, clipId: clipId);
+        final remaining = track.clips.where((clip) => clip.id != clipId).toList();
+        selectedTimelineClipId = remaining.isEmpty ? null : remaining.first.id;
+      });
+      message('تم حذف المقطع من المشروع دون حذف الملف الأصلي');
+    } catch (error) {
+      message('تعذر حذف المقطع: $error');
+    }
+  }
+
   void _splitTimelineClip() {
     final project = timelineProject;
     final clipId = selectedTimelineClipId;
@@ -979,6 +1031,8 @@ class _NovaEditorState extends State<NovaEditor> {
           onSelectClip: (id) => setState(() => selectedTimelineClipId = id),
           onMoveClip: _moveTimelineClip,
           onSplit: _splitTimelineClip,
+          onDuplicateClip: _duplicateTimelineClip,
+          onRemoveClip: _removeTimelineClip,
         ),
       ),
     ]);
