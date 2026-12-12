@@ -23,15 +23,21 @@ jobs:
           flutter-version: "3.29.3"
           cache: true
 
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-
       - name: Generate Android project
         working-directory: nova_studio
         run: |
           flutter create --platforms=android --org com.nova .
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            nova_studio/android/gradle/wrapper/gradle-wrapper.properties
+            nova_studio/android/settings.gradle.kts
+            nova_studio/android/build.gradle.kts
+            nova_studio/android/app/build.gradle.kts
 
       - name: Install packages
         working-directory: nova_studio
@@ -63,3 +69,4 @@ jobs:
         with:
           name: nova-studio-release-apk
           path: nova_studio/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 3
