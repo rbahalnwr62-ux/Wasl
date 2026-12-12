@@ -5,6 +5,7 @@ import "dart:typed_data";
 import "dart:ui" as ui;
 
 import "package:flutter/material.dart";
+import "package:gal/gal.dart";
 import "package:image/image.dart" as img;
 import "package:image_picker/image_picker.dart";
 import "package:path_provider/path_provider.dart";
@@ -1347,6 +1348,9 @@ class _NovaEditorState extends State<NovaEditor> {
       final stamp = DateTime.now().millisecondsSinceEpoch;
       final file = File("${directory.path}/nova_$stamp.${asJpeg ? "jpg" : "png"}");
       await file.writeAsBytes(bytes, flush: true);
+      await Gal.putImage(file.path, album: "NOVA Studio");
+      if (!mounted) return;
+      message("تم حفظ الصورة في معرض الهاتف داخل ألبوم NOVA Studio");
       await Share.shareXFiles([XFile(file.path)], text: "تم التصدير من NOVA Studio");
     } catch (error) {
       if (mounted) message("تعذر تصدير الصورة: $error");
@@ -1379,6 +1383,9 @@ class _NovaEditorState extends State<NovaEditor> {
         trimmer: trimmer,
         clip: exportClip,
       );
+      await Gal.putVideo(result.file.path, album: "NOVA Studio");
+      if (!mounted) return;
+      message("تم حفظ الفيديو في معرض الهاتف داخل ألبوم NOVA Studio");
       await Share.shareXFiles(
         [XFile(result.file.path)],
         text: "تم تصدير الفيديو من NOVA Studio",
@@ -1974,6 +1981,7 @@ class _NovaEditorState extends State<NovaEditor> {
           max: max,
           onChangeStart: onChangeStart,
           onChanged: onChanged,
+          onChangeEnd: (_) => renderImage(),
         ),
       ],
     );
