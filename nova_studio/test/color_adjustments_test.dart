@@ -23,11 +23,16 @@ void main() {
     test('exposure and temperature produce a changed image', () {
       final source = img.Image(width: 3, height: 3);
       source.setPixelRgb(1, 1, 80, 100, 120);
-      final result = applyColorGrade(source,
-        const ColorGradeSettings(exposure: .5, temperature: .4, vignette: .2));
-      final pixel = result.getPixel(1, 1);
-      expect(pixel.r, greaterThan(80));
-      expect(pixel.b, lessThan(120));
+      final exposed = applyColorGrade(
+        source,
+        const ColorGradeSettings(exposure: .5),
+      ).getPixel(1, 1);
+      final warm = applyColorGrade(
+        source,
+        const ColorGradeSettings(exposure: .5, temperature: .4, vignette: .2),
+      ).getPixel(1, 1);
+      expect(warm.r, greaterThan(exposed.r));
+      expect(warm.b, lessThan(exposed.b));
     });
 
     test('settings survive JSON save and restore', () {
