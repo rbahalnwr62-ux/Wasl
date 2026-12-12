@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
+import "dart:isolate";
 import "dart:typed_data";
 import "dart:ui" as ui;
 
@@ -18,6 +19,78 @@ import "timeline/video_export_service.dart";
 import "timeline/image_effects.dart";
 import "timeline/color_adjustments.dart";
 import "creative_studio.dart";
+
+
+img.Image _renderImageInBackground(
+  img.Image source, {
+  required int rotation,
+  required bool flipped,
+  required bool flipVertical,
+  required String cropRatio,
+  required double brightness,
+  required double contrast,
+  required double saturation,
+  required double hue,
+  required double blur,
+  required String filter,
+  required Map<String, double> colorGrade,
+}) {
+  var value = source.clone();
+  if (rotation != 0) value = img.copyRotate(value, angle: rotation);
+  if (flipped) value = img.flipHorizontal(value);
+  if (flipVertical) value = img.flipVertical(value);
+  final ratio = switch (cropRatio) {
+    "1:1" => 1.0,
+    "9:16" => 9 / 16,
+    "16:9" => 16 / 9,
+    "4:5" => 4 / 5,
+    _ => 0.0,
+  };
+  if (ratio > 0) {
+    final currentRatio = value.width / value.height;
+    if ((currentRatio - ratio).abs() >= 0.005) {
+      if (currentRatio > ratio) {
+        final width = (value.height * ratio).round();
+        value = img.copyCrop(value, x: (value.width - width) ~/ 2, y: 0,
+          width: width, height: value.height);
+      } else {
+        final height = (value.width / ratio).round();
+        value = img.copyCrop(value, x: 0, y: (value.height - height) ~/ 2,
+          width: value.width, height: height);
+      }
+    }
+  }
+  if (brightness != 0 || contrast != 1) {
+    value = img.adjustColor(value, brightness: brightness, contrast: contrast);
+  }
+  if (saturation != 1) value = img.adjustColor(value, saturation: saturation);
+  if (hue != 0) value = img.adjustColor(value, hue: hue);
+  if (blur > 0) value = img.gaussianBlur(value, radius: blur.round());
+  final look = switch (filter) {
+    "سينمائي" => NovaLook.cinematic,
+    "ذهبي" => NovaLook.sepia,
+    "أبيض وأسود" => NovaLook.monochrome,
+    "حيوي" => NovaLook.vivid,
+    "ناعم" => NovaLook.soft,
+    "درامي" => NovaLook.dramatic,
+    "باهت" => NovaLook.faded,
+    "دافئ" => NovaLook.warm,
+    "بارد" => NovaLook.cool,
+    "Vintage" => NovaLook.vintage,
+    "Portrait" => NovaLook.portrait,
+    "Landscape" => NovaLook.landscape,
+    "Night" => NovaLook.night,
+    "Film" => NovaLook.film,
+    _ => NovaLook.natural,
+  };
+  value = applyNovaLook(value, look);
+  value = applyColorGrade(value, ColorGradeSettings.fromJson(
+    Map<String, dynamic>.from(colorGrade)));
+  if (value.width < 1 || value.height < 1) {
+    throw StateError("نتيجة التعديل لها أبعاد غير صالحة");
+  }
+  return value;
+}
 
 void main() => runApp(const NovaApp());
 
@@ -798,6 +871,8 @@ class _NovaEditorState extends State<NovaEditor> {
   int toolIndex = 0;
   final List<_EditSnapshot> undoStack = [];
   final List<_EditSnapshot> redoStack = [];
+  Timer? _renderDebounce;
+  int _renderGeneration = 0;
   TimelineProject? timelineProject;
   String? selectedTimelineClipId;
   int timelinePlayheadMs = 0;
@@ -810,11 +885,15 @@ class _NovaEditorState extends State<NovaEditor> {
 
   @override
   void dispose() {
+    _renderDebounce?.cancel();
+    _renderGeneration++;
     trimmer.dispose();
     super.dispose();
   }
 
   Future<void> _loadProject(_ProjectRecord project) async {
+    _renderDebounce?.cancel();
+    _renderGeneration++;
     setState(() {
       loadingMedia = true;
       comparingOriginal = false;
@@ -1116,53 +1195,49 @@ class _NovaEditorState extends State<NovaEditor> {
 
   void renderImage() {
     if (source == null) return;
+    _renderDebounce?.cancel();
+    _renderDebounce = Timer(const Duration(milliseconds: 90), _renderImageAsync);
+  }
+
+  Future<void> _renderImageAsync() async {
+    final input = source;
+    if (input == null) return;
+    final generation = ++_renderGeneration;
+    final rotationValue = rotation;
+    final flippedValue = flipped;
+    final flipVerticalValue = flipVertical;
+    final cropRatioValue = cropRatio;
+    final brightnessValue = brightness;
+    final contrastValue = contrast;
+    final saturationValue = saturation;
+    final hueValue = hue;
+    final blurValue = blur;
+    final filterValue = filter;
+    final gradeValue = Map<String, double>.from(colorGrade.toJson());
     try {
-    img.Image value = source!.clone();
-    if (rotation != 0) value = img.copyRotate(value, angle: rotation);
-    if (flipped) value = img.flipHorizontal(value);
-    if (flipVertical) value = img.flipVertical(value);
-    value = _cropImage(value, cropRatio);
-    if (brightness != 0 || contrast != 1) {
-      value = img.adjustColor(value, brightness: brightness, contrast: contrast);
-    }
-    if (saturation != 1) value = img.adjustColor(value, saturation: saturation);
-    if (hue != 0) value = img.adjustColor(value, hue: hue);
-    if (blur > 0) value = img.gaussianBlur(value, radius: blur.round());
-
-    final look = switch (filter) {
-      "سينمائي" => NovaLook.cinematic,
-      "ذهبي" => NovaLook.sepia,
-      "أبيض وأسود" => NovaLook.monochrome,
-      "حيوي" => NovaLook.vivid,
-      "ناعم" => NovaLook.soft,
-      "درامي" => NovaLook.dramatic,
-      "باهت" => NovaLook.faded,
-      "دافئ" => NovaLook.warm,
-      "بارد" => NovaLook.cool,
-      "Vintage" => NovaLook.vintage,
-      "Portrait" => NovaLook.portrait,
-      "Landscape" => NovaLook.landscape,
-      "Night" => NovaLook.night,
-      "Film" => NovaLook.film,
-      _ => NovaLook.natural,
-    };
-    value = applyNovaLook(value, look);
-     value = applyColorGrade(value, colorGrade);
-
-    if (value.width < 1 || value.height < 1) {
-      throw StateError("نتيجة التعديل لها أبعاد غير صالحة");
-    }
-    if (mounted) {
+      final value = await Isolate.run(() => _renderImageInBackground(
+        input,
+        rotation: rotationValue,
+        flipped: flippedValue,
+        flipVertical: flipVerticalValue,
+        cropRatio: cropRatioValue,
+        brightness: brightnessValue,
+        contrast: contrastValue,
+        saturation: saturationValue,
+        hue: hueValue,
+        blur: blurValue,
+        filter: filterValue,
+        colorGrade: gradeValue,
+      ));
+      if (!mounted || generation != _renderGeneration) return;
       setState(() {
         result = value;
         renderError = null;
       });
-    }
     } catch (error) {
-      if (mounted) {
-        setState(() => renderError = error.toString());
-        message("تعذر تطبيق التعديلات: $error");
-      }
+      if (!mounted || generation != _renderGeneration) return;
+      setState(() => renderError = error.toString());
+      message("تعذر تطبيق التعديلات: $error");
     }
   }
 
