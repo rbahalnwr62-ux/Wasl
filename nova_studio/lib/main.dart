@@ -1266,37 +1266,6 @@ class _NovaEditorState extends State<NovaEditor> {
     message("تمت إعادة ضبط تعديلات الصورة");
   }
 
-  img.Image _cropImage(img.Image image, String ratioName) {
-    final ratio = switch (ratioName) {
-      "1:1" => 1.0,
-      "9:16" => 9 / 16,
-      "16:9" => 16 / 9,
-      "4:5" => 4 / 5,
-      _ => 0.0,
-    };
-    if (ratio == 0) return image;
-    final currentRatio = image.width / image.height;
-    if ((currentRatio - ratio).abs() < 0.005) return image;
-    if (currentRatio > ratio) {
-      final width = (image.height * ratio).round();
-      return img.copyCrop(
-        image,
-        x: (image.width - width) ~/ 2,
-        y: 0,
-        width: width,
-        height: image.height,
-      );
-    }
-    final height = (image.width / ratio).round();
-    return img.copyCrop(
-      image,
-      x: 0,
-      y: (image.height - height) ~/ 2,
-      width: image.width,
-      height: height,
-    );
-  }
-
   _EditSnapshot _snapshot() => _EditSnapshot(
         brightness: brightness,
         contrast: contrast,
