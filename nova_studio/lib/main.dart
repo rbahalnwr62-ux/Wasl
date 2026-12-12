@@ -14,6 +14,7 @@ import "package:video_trimmer/video_trimmer.dart";
 import "timeline/timeline_models.dart";
 import "timeline/timeline_panel.dart";
 import "timeline/video_export_service.dart";
+import "timeline/image_effects.dart";
 
 void main() => runApp(const NovaApp());
 
@@ -1091,35 +1092,24 @@ class _NovaEditorState extends State<NovaEditor> {
     if (hue != 0) value = img.adjustColor(value, hue: hue);
     if (blur > 0) value = img.gaussianBlur(value, radius: blur.round());
 
-    switch (filter) {
-      case "سينمائي":
-        value = img.adjustColor(value, contrast: 1.12, saturation: 0.78);
-        break;
-      case "ذهبي":
-        value = img.sepia(value);
-        break;
-      case "أبيض وأسود":
-        value = img.grayscale(value);
-        break;
-      case "حيوي":
-        value = img.adjustColor(value, contrast: 1.08, saturation: 1.45);
-        break;
-      case "ناعم":
-        value = img.adjustColor(value, brightness: 0.08, contrast: 0.82, saturation: 0.82);
-        break;
-      case "درامي":
-        value = img.adjustColor(value, contrast: 1.32, saturation: 1.18);
-        break;
-      case "باهت":
-        value = img.adjustColor(value, brightness: 0.04, contrast: 0.78, saturation: 0.62);
-        break;
-      case "دافئ":
-        value = img.adjustColor(value, hue: 12, saturation: 1.08, brightness: 0.02);
-        break;
-      case "بارد":
-        value = img.adjustColor(value, hue: -12, saturation: 1.04);
-        break;
-    }
+    final look = switch (filter) {
+      "سينمائي" => NovaLook.cinematic,
+      "ذهبي" => NovaLook.sepia,
+      "أبيض وأسود" => NovaLook.monochrome,
+      "حيوي" => NovaLook.vivid,
+      "ناعم" => NovaLook.soft,
+      "درامي" => NovaLook.dramatic,
+      "باهت" => NovaLook.faded,
+      "دافئ" => NovaLook.warm,
+      "بارد" => NovaLook.cool,
+      "Vintage" => NovaLook.vintage,
+      "Portrait" => NovaLook.portrait,
+      "Landscape" => NovaLook.landscape,
+      "Night" => NovaLook.night,
+      "Film" => NovaLook.film,
+      _ => NovaLook.natural,
+    };
+    value = applyNovaLook(value, look);
 
     if (value.width < 1 || value.height < 1) {
       throw StateError("نتيجة التعديل لها أبعاد غير صالحة");
