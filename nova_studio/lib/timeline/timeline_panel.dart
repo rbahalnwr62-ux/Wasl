@@ -52,7 +52,7 @@ class TimelinePanel extends StatelessWidget {
       }
     }
     final canEditSelected = selectedTrack != null && !selectedTrack.locked;
-    final canSplit = canEditSelected && selectedTrack!.clips.any(
+    final canSplit = canEditSelected && selectedTrack.clips.any(
       (clip) => clip.id == selectedClipId &&
           playheadMs > clip.startMs && playheadMs < clip.endMs,
     );
