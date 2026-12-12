@@ -854,6 +854,135 @@ class _NovaEditorState extends State<NovaEditor> {
     }
   }
 
+
+  TimelineProject _createTimelineProject(_ProjectRecord record, int durationMs) {
+    final mediaKind = record.isVideo ? TrackKind.video : TrackKind.image;
+    final mediaTrack = TimelineTrack(
+      id: 'track-primary',
+      kind: mediaKind,
+      name: record.isVideo ? 'الفيديو الرئيسي' : 'الصورة',
+      clips: [
+        TimelineClip(
+          id: 'clip-primary',
+          sourcePath: record.path,
+          startMs: 0,
+          sourceInMs: 0,
+          sourceOutMs: durationMs > 0 ? durationMs : 5000,
+        ),
+      ],
+    );
+    return TimelineProject(id: 'nova-timeline', tracks: [
+      mediaTrack,
+      TimelineTrack(id: 'track-overlay', kind: TrackKind.overlay, name: 'طبقات إضافية', clips: const []),
+      TimelineTrack(id: 'track-text', kind: TrackKind.text, name: 'النصوص', clips: const []),
+      TimelineTrack(id: 'track-audio', kind: TrackKind.audio, name: 'الصوت والموسيقى', clips: const []),
+      TimelineTrack(id: 'track-effects', kind: TrackKind.effect, name: 'المؤثرات', clips: const []),
+    ]);
+  }
+
+  void _seekTimeline(int milliseconds) {
+    final project = timelineProject;
+    if (project == null) return;
+    final bounded = milliseconds.clamp(0, project.durationMs);
+    setState(() {
+      timelinePlayheadMs = bounded;
+      timelineProject = project.copyWith(playheadMs: bounded);
+    });
+    if (isVideo) {
+      trimmer.videoPlayerController?.seekTo(Duration(milliseconds: bounded));
+    }
+  }
+
+  void _moveTimelineClip(String trackId, String clipId, int newStartMs) {
+    final project = timelineProject;
+    if (project == null) return;
+    try {
+      setState(() {
+        timelineProject = project.moveClip(
+          trackId: trackId,
+          clipId: clipId,
+          newStartMs: newStartMs,
+        );
+        selectedTimelineClipId = clipId;
+      });
+    } catch (error) {
+      message('تعذر تحريك المقطع: $error');
+    }
+  }
+
+  void _splitTimelineClip() {
+    final project = timelineProject;
+    final clipId = selectedTimelineClipId;
+    if (project == null || clipId == null) return;
+    TimelineTrack? targetTrack;
+    for (final track in project.tracks) {
+      if (track.clips.any((clip) => clip.id == clipId)) {
+        targetTrack = track;
+        break;
+      }
+    }
+    if (targetTrack == null) return;
+    try {
+      final newId = 'clip-' + DateTime.now().microsecondsSinceEpoch.toString();
+      setState(() {
+        timelineProject = project.splitClip(
+          trackId: targetTrack!.id,
+          clipId: clipId,
+          playheadMs: timelinePlayheadMs,
+          newClipId: newId,
+        );
+        selectedTimelineClipId = newId;
+      });
+      message('تم تقسيم المقطع في الخط الزمني');
+    } catch (error) {
+      message('لا يمكن تقسيم المقطع هنا: $error');
+    }
+  }
+
+  Widget _timelineEditor() {
+    final project = timelineProject;
+    if (project == null) {
+      return const Center(child: Text('يتم تجهيز الخط الزمني...'));
+    }
+    return Column(children: [
+      if (isVideo && trimmer.isVideoInitialized)
+        SizedBox(
+          height: 34,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _seekTimeline(0),
+                icon: const Icon(Icons.skip_previous_rounded, size: 18),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: _togglePlayback,
+                icon: Icon(playingTrim ? Icons.pause_rounded : Icons.play_arrow_rounded),
+              ),
+              Text(
+                _timecode(Duration(milliseconds: timelinePlayheadMs)) +
+                    ' / ' + _timecode(Duration(milliseconds: project.durationMs)),
+                style: const TextStyle(fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+      Expanded(
+        child: TimelinePanel(
+          project: project,
+          playheadMs: timelinePlayheadMs,
+          selectedClipId: selectedTimelineClipId,
+          onSeek: _seekTimeline,
+          onSelectClip: (id) => setState(() => selectedTimelineClipId = id),
+          onMoveClip: _moveTimelineClip,
+          onSplit: _splitTimelineClip,
+        ),
+      ),
+    ]);
+  }
+
   Future<void> _importImage() async {
     try {
       final file = await picker.pickImage(source: ImageSource.gallery);
