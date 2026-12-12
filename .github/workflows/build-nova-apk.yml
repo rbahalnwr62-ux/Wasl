@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "work/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
