@@ -1,5 +1,9 @@
 name: Build NOVA Android APK
 
+concurrency:
+  group: nova-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main, "feature/**"]
@@ -36,6 +40,7 @@ jobs:
       - name: Generate app branding
         working-directory: nova_studio
         run: |
+          python3 tools/generate_icon.py
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
           sed -i 's/android:label="nova_studio"/android:label="NOVA Studio"/' android/app/src/main/AndroidManifest.xml
