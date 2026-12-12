@@ -941,6 +941,10 @@ class _NovaEditorState extends State<NovaEditor> {
       overlayText = "";
       textColor = Colors.white;
       textSize = 48;
+      textBold = true;
+      textItalic = false;
+      textBackground = false;
+      textFont = "افتراضي";
     });
     renderImage();
     message("تمت إعادة ضبط تعديلات الصورة");
