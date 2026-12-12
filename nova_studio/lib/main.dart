@@ -21,6 +21,19 @@ import "timeline/color_adjustments.dart";
 import "creative_studio.dart";
 
 
+img.Image _decodeAndResizeImage(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null || decoded.width < 1 || decoded.height < 1) {
+    throw const FormatException("صيغة الصورة غير مدعومة أو أبعادها غير صالحة");
+  }
+  if (decoded.width > 2400 || decoded.height > 2400) {
+    return img.copyResize(decoded,
+      width: decoded.width >= decoded.height ? 2400 : null,
+      height: decoded.height > decoded.width ? 2400 : null);
+  }
+  return decoded;
+}
+
 img.Image _renderImageInBackground(
   img.Image source, {
   required int rotation,
@@ -941,21 +954,7 @@ class _NovaEditorState extends State<NovaEditor> {
       } else {
         final bytes = await File(project.path).readAsBytes();
         if (bytes.isEmpty) throw const FormatException("ملف الصورة فارغ");
-        final decoded = img.decodeImage(bytes);
-        if (decoded == null || decoded.width < 1 || decoded.height < 1) {
-          throw const FormatException("صيغة الصورة غير مدعومة أو أبعادها غير صالحة");
-        }
-        // Resize only when necessary. Passing null for both dimensions causes
-        // ImageException: Invalid size for ordinary images.
-        if (decoded.width > 2400 || decoded.height > 2400) {
-          source = img.copyResize(
-            decoded,
-            width: decoded.width >= decoded.height ? 2400 : null,
-            height: decoded.height > decoded.width ? 2400 : null,
-          );
-        } else {
-          source = decoded;
-        }
+        source = await Isolate.run(() => _decodeAndResizeImage(bytes));
         renderImage();
         if (mounted) {
           setState(() {
