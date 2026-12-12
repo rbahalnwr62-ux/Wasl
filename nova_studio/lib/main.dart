@@ -1690,6 +1690,21 @@ class _NovaEditorState extends State<NovaEditor> {
                 colorGrade.fade == preset.settings.fade && colorGrade.hslSaturation == preset.settings.hslSaturation,
                 onSelected: (_) { _saveUndoPoint(); setState(() => colorGrade = preset.settings); renderImage(); },
               )).toList()),
+            OutlinedButton.icon(
+              onPressed: _saveCurrentGradePreset,
+              icon: const Icon(Icons.save_alt, size: 16), label: const Text("حفظ إعداداتي"),
+            ),
+            FutureBuilder<List<ColorGradePreset>>(
+              future: _readSavedGradePresets(),
+              builder: (context, snapshot) {
+                final saved = snapshot.data ?? const <ColorGradePreset>[];
+                if (saved.isEmpty) return const SizedBox.shrink();
+                return Wrap(spacing: 6, runSpacing: 6, children: saved.map((preset) =>
+                  ActionChip(label: Text(preset.name),
+                    onPressed: () => _applySavedGradePreset(preset),
+                  )).toList());
+              },
+            ),
             _gradeSlider("Exposure", colorGrade.exposure, -2, 2, (v) => colorGrade.copyWith(exposure: v)),
             _gradeSlider("Highlights", colorGrade.highlights, -1, 1, (v) => colorGrade.copyWith(highlights: v)),
             _gradeSlider("Shadows", colorGrade.shadows, -1, 1, (v) => colorGrade.copyWith(shadows: v)),
@@ -1838,6 +1853,59 @@ class _NovaEditorState extends State<NovaEditor> {
         ),
       ),
     );
+  }
+
+  static const _savedGradePresetsKey = "nova.colorGradePresets.v1";
+
+  Future<List<ColorGradePreset>> _readSavedGradePresets() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_savedGradePresetsKey);
+    if (raw == null) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded.map((item) {
+        final map = item as Map<String, dynamic>;
+        return ColorGradePreset(map["name"] as String,
+          ColorGradeSettings.fromJson(map["settings"] as Map<String, dynamic>));
+      }).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _saveCurrentGradePreset() async {
+    if (isVideo || source == null) return message("اختر صورة أولاً لحفظ إعداد الألوان");
+    final nameController = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text("حفظ إعداد الألوان"),
+        content: TextField(controller: nameController, autofocus: true,
+          decoration: const InputDecoration(labelText: "اسم الإعداد")),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("إلغاء")),
+          FilledButton(onPressed: () {
+            final value = nameController.text.trim();
+            if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+          }, child: const Text("حفظ")),
+        ],
+      ),
+    );
+    nameController.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    final presets = await _readSavedGradePresets();
+    presets.removeWhere((preset) => preset.name == name.trim());
+    presets.add(ColorGradePreset(name.trim(), colorGrade));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_savedGradePresetsKey, jsonEncode(presets.map((preset) =>
+      {"name": preset.name, "settings": preset.settings.toJson()}).toList()));
+    if (mounted) message("تم حفظ إعداد الألوان: $name");
+  }
+
+  void _applySavedGradePreset(ColorGradePreset preset) {
+    _saveUndoPoint();
+    setState(() => colorGrade = preset.settings);
+    renderImage();
   }
 
   Widget _gradeSlider(String label, double value, double min, double max,
