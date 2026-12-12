@@ -37,6 +37,8 @@ void main() {
             onSelectClip: (_) {},
             onMoveClip: (_, __, ___) {},
             onSplit: () => splitCount++,
+            onDuplicateClip: () {},
+            onRemoveClip: () {},
           ),
         ),
       ),
