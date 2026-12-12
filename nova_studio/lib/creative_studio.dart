@@ -38,9 +38,11 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
     if (picked == null) return;
     final decoded = img.decodeImage(await File(picked.path).readAsBytes());
     if (decoded == null) throw const FormatException("تعذر قراءة الصورة");
-    final output = img.copyResize(decoded,
-      width: decoded.width > 2400 ? 2400 : null,
-      height: decoded.height > 2400 ? 2400 : null);
+    final output = decoded.width > 2400 || decoded.height > 2400
+      ? img.copyResize(decoded,
+          width: decoded.width >= decoded.height ? 2400 : null,
+          height: decoded.height > decoded.width ? 2400 : null)
+      : img.copy(decoded);
     var low = 255.0, high = 0.0, total = 0.0;
     final sampleStep = math.max(1, math.sqrt(output.width * output.height / 12000).round());
     var samples = 0;
@@ -82,7 +84,7 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
     }
     if (decoded.length < 2) throw const FormatException("لم يتم العثور على صورتين صالحتين");
     const canvasSize = 1200, gap = 12;
-    final columns = _layout == CollageLayout.grid3 ? 3 : 2;
+    final columns = _layout == CollageLayout.grid3 ? 3 : (_layout == CollageLayout.portrait ? 1 : 2);
     final rows = _layout == CollageLayout.portrait ? decoded.length : (decoded.length / columns).ceil();
     final cellWidth = (canvasSize - gap * (columns + 1)) ~/ columns;
     final cellHeight = _layout == CollageLayout.portrait
