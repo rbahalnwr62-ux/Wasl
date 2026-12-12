@@ -15,6 +15,7 @@ import "timeline/timeline_models.dart";
 import "timeline/timeline_panel.dart";
 import "timeline/video_export_service.dart";
 import "timeline/image_effects.dart";
+import "timeline/color_adjustments.dart";
 
 void main() => runApp(const NovaApp());
 
@@ -696,6 +697,7 @@ class _EditSnapshot {
         required this.textItalic,
         required this.textBackground,
         required this.textFont,
+        required this.colorGrade,
       });
 
       final double brightness;
@@ -715,6 +717,7 @@ class _EditSnapshot {
       final bool textItalic;
       final bool textBackground;
       final String textFont;
+      final ColorGradeSettings colorGrade;
 }
 
 class NovaEditor extends StatefulWidget {
@@ -752,6 +755,7 @@ class _NovaEditorState extends State<NovaEditor> {
   bool flipVertical = false;
   String cropRatio = "حر";
   String filter = "طبيعي";
+  ColorGradeSettings colorGrade = const ColorGradeSettings();
   String overlayText = "";
   Color textColor = Colors.white;
   double textSize = 48;
@@ -795,6 +799,7 @@ class _NovaEditorState extends State<NovaEditor> {
       flipVertical = false;
       cropRatio = "حر";
       filter = "طبيعي";
+      colorGrade = const ColorGradeSettings();
       overlayText = "";
       textColor = Colors.white;
       textSize = 48;
@@ -1110,6 +1115,7 @@ class _NovaEditorState extends State<NovaEditor> {
       _ => NovaLook.natural,
     };
     value = applyNovaLook(value, look);
+     value = applyColorGrade(value, colorGrade);
 
     if (value.width < 1 || value.height < 1) {
       throw StateError("نتيجة التعديل لها أبعاد غير صالحة");
@@ -1203,6 +1209,7 @@ class _NovaEditorState extends State<NovaEditor> {
         textItalic: textItalic,
         textBackground: textBackground,
         textFont: textFont,
+        colorGrade: colorGrade,
       );
 
   void _saveUndoPoint() {
@@ -1230,6 +1237,7 @@ class _NovaEditorState extends State<NovaEditor> {
       textItalic = snapshot.textItalic;
       textBackground = snapshot.textBackground;
       textFont = snapshot.textFont;
+      colorGrade = snapshot.colorGrade;
     });
     renderImage();
   }
@@ -1673,6 +1681,33 @@ class _NovaEditorState extends State<NovaEditor> {
               setState(() => blur = value);
               renderImage();
             }, onChangeStart: (_) => _saveUndoPoint()),
+            const Divider(height: 24),
+            const Text("تصحيح الألوان الاحترافي", style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: colorGradePresets.map((preset) =>
+              ChoiceChip(label: Text(preset.name), selected: colorGrade.exposure == preset.settings.exposure &&
+                colorGrade.temperature == preset.settings.temperature && colorGrade.vignette == preset.settings.vignette &&
+                colorGrade.fade == preset.settings.fade && colorGrade.hslSaturation == preset.settings.hslSaturation,
+                onSelected: (_) { _saveUndoPoint(); setState(() => colorGrade = preset.settings); renderImage(); },
+              )).toList()),
+            _gradeSlider("Exposure", colorGrade.exposure, -2, 2, (v) => colorGrade.copyWith(exposure: v)),
+            _gradeSlider("Highlights", colorGrade.highlights, -1, 1, (v) => colorGrade.copyWith(highlights: v)),
+            _gradeSlider("Shadows", colorGrade.shadows, -1, 1, (v) => colorGrade.copyWith(shadows: v)),
+            _gradeSlider("Temperature", colorGrade.temperature, -1, 1, (v) => colorGrade.copyWith(temperature: v)),
+            _gradeSlider("Tint", colorGrade.tint, -1, 1, (v) => colorGrade.copyWith(tint: v)),
+            _gradeSlider("Sharpness", colorGrade.sharpness, 0, 1, (v) => colorGrade.copyWith(sharpness: v)),
+            _gradeSlider("Fade", colorGrade.fade, 0, 1, (v) => colorGrade.copyWith(fade: v)),
+            _gradeSlider("Vignette", colorGrade.vignette, 0, 1, (v) => colorGrade.copyWith(vignette: v)),
+            _gradeSlider("HSL Hue", colorGrade.hslHue, -180, 180, (v) => colorGrade.copyWith(hslHue: v)),
+            _gradeSlider("HSL Saturation", colorGrade.hslSaturation, -1, 1, (v) => colorGrade.copyWith(hslSaturation: v)),
+            _gradeSlider("HSL Lightness", colorGrade.hslLightness, -1, 1, (v) => colorGrade.copyWith(hslLightness: v)),
+            _gradeSlider("Red Curve", colorGrade.redCurve, .25, 4, (v) => colorGrade.copyWith(redCurve: v)),
+            _gradeSlider("Green Curve", colorGrade.greenCurve, .25, 4, (v) => colorGrade.copyWith(greenCurve: v)),
+            _gradeSlider("Blue Curve", colorGrade.blueCurve, .25, 4, (v) => colorGrade.copyWith(blueCurve: v)),
+            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              onPressed: () { _saveUndoPoint(); setState(() => colorGrade = const ColorGradeSettings()); renderImage(); },
+              icon: const Icon(Icons.restart_alt), label: const Text("إعادة ضبط الألوان"),
+            )),
           ] else if (toolIndex == 2)
             Wrap(
               spacing: 7,
@@ -1803,6 +1838,14 @@ class _NovaEditorState extends State<NovaEditor> {
         ),
       ),
     );
+  }
+
+  Widget _gradeSlider(String label, double value, double min, double max,
+      ColorGradeSettings Function(double) update) {
+    return slider(label, value, min, max, (next) {
+      setState(() => colorGrade = update(next));
+      renderImage();
+    }, onChangeStart: (_) => _saveUndoPoint());
   }
 
   Widget slider(
