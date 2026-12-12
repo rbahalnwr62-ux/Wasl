@@ -19,7 +19,10 @@ void main() {
 
       expect(find.text('استوديو الإبداع'), findsOneWidget);
       expect(find.text('تحسين تلقائي'), findsOneWidget);
-      final collageAction = find.byType(FilledButton);
+      final collageAction = find.byWidgetPredicate(
+        (widget) => widget is ButtonStyleButton,
+        description: 'collage action button',
+      );
       expect(collageAction, findsOneWidget);
       await tester.ensureVisible(collageAction);
       await tester.pumpAndSettle();
