@@ -1,11 +1,80 @@
 import "dart:io";
 import "dart:math" as math;
+import "dart:isolate";
+import "dart:typed_data";
 import "package:flutter/material.dart";
 import "package:gal/gal.dart";
 import "package:image/image.dart" as img;
 import "package:image_picker/image_picker.dart";
 import "package:path_provider/path_provider.dart";
 import "package:share_plus/share_plus.dart";
+
+
+Uint8List _autoEnhanceInBackground(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) throw const FormatException("تعذر قراءة الصورة");
+  final output = decoded.width > 2400 || decoded.height > 2400
+    ? img.copyResize(decoded,
+        width: decoded.width >= decoded.height ? 2400 : null,
+        height: decoded.height > decoded.width ? 2400 : null)
+    : img.Image.from(decoded);
+  var low = 255.0, high = 0.0, total = 0.0;
+  final sampleStep = math.max(1, math.sqrt(output.width * output.height / 12000).round());
+  var samples = 0;
+  for (var y = 0; y < output.height; y += sampleStep) {
+    for (var x = 0; x < output.width; x += sampleStep) {
+      final p = output.getPixel(x, y);
+      final luma = 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b;
+      low = math.min(low, luma); high = math.max(high, luma);
+      total += luma; samples++;
+    }
+  }
+  final average = samples == 0 ? 128.0 : total / samples;
+  final contrast = (high - low) < 150 ? 1.12 : 1.04;
+  final brightness = (128 - average) * 0.10;
+  for (var y = 0; y < output.height; y++) {
+    for (var x = 0; x < output.width; x++) {
+      final p = output.getPixel(x, y);
+      int tune(num value) => ((value - 128) * contrast + 128 + brightness).round().clamp(0, 255);
+      output.setPixelRgba(x, y, tune(p.r), tune(p.g), tune(p.b), p.a.toInt());
+    }
+  }
+  return Uint8List.fromList(img.encodePng(output));
+}
+
+Uint8List _collageInBackground(List<Uint8List> inputs, int layoutIndex) {
+  final decoded = <img.Image>[];
+  for (final bytes in inputs) {
+    final image = img.decodeImage(bytes);
+    if (image != null) decoded.add(image);
+  }
+  if (decoded.length < 2) throw const FormatException("لم يتم العثور على صورتين صالحتين");
+  const canvasSize = 1200, gap = 12;
+  final isGrid3 = layoutIndex == 1;
+  final isPortrait = layoutIndex == 2;
+  final columns = isGrid3 ? 3 : (isPortrait ? 1 : 2);
+  final rows = isPortrait ? decoded.length : (decoded.length / columns).ceil();
+  final cellWidth = (canvasSize - gap * (columns + 1)) ~/ columns;
+  final cellHeight = isPortrait ? (canvasSize - gap * (rows + 1)) ~/ rows : cellWidth;
+  final canvas = img.Image(width: canvasSize, height: canvasSize, numChannels: 4);
+  img.fill(canvas, color: img.ColorRgba8(248, 247, 252, 255));
+  for (var i = 0; i < decoded.length; i++) {
+    final row = isPortrait ? i : i ~/ columns;
+    final col = isPortrait ? 0 : i % columns;
+    final x = gap + col * (cellWidth + gap);
+    final y = gap + row * (cellHeight + gap);
+    final scale = math.max(cellWidth / decoded[i].width, cellHeight / decoded[i].height);
+    final resizedWidth = (decoded[i].width * scale).ceil();
+    final resizedHeight = (decoded[i].height * scale).ceil();
+    final resized = img.copyResize(decoded[i], width: resizedWidth, height: resizedHeight);
+    final fitted = img.copyCrop(resized,
+      x: (resizedWidth - cellWidth) ~/ 2,
+      y: (resizedHeight - cellHeight) ~/ 2,
+      width: cellWidth, height: cellHeight);
+    img.compositeImage(canvas, fitted, dstX: x, dstY: y);
+  }
+  return Uint8List.fromList(img.encodePng(canvas));
+}
 
 enum CollageLayout { grid2, grid3, portrait }
 
@@ -37,35 +106,9 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
   Future<void> _autoEnhance() => _runBusy(() async {
     final picked = await _picker.pickImage(source: ImageSource.gallery);
     if (picked == null) return;
-    final decoded = img.decodeImage(await File(picked.path).readAsBytes());
-    if (decoded == null) throw const FormatException("تعذر قراءة الصورة");
-    final output = decoded.width > 2400 || decoded.height > 2400
-      ? img.copyResize(decoded,
-          width: decoded.width >= decoded.height ? 2400 : null,
-          height: decoded.height > decoded.width ? 2400 : null)
-      : img.Image.from(decoded);
-    var low = 255.0, high = 0.0, total = 0.0;
-    final sampleStep = math.max(1, math.sqrt(output.width * output.height / 12000).round());
-    var samples = 0;
-    for (var y = 0; y < output.height; y += sampleStep) {
-      for (var x = 0; x < output.width; x += sampleStep) {
-        final p = output.getPixel(x, y);
-        final luma = 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b;
-        low = math.min(low, luma); high = math.max(high, luma);
-        total += luma; samples++;
-      }
-    }
-    final average = samples == 0 ? 128.0 : total / samples;
-    final contrast = (high - low) < 150 ? 1.12 : 1.04;
-    final brightness = (128 - average) * 0.10;
-    for (var y = 0; y < output.height; y++) {
-      for (var x = 0; x < output.width; x++) {
-        final p = output.getPixel(x, y);
-        int tune(num value) => ((value - 128) * contrast + 128 + brightness).round().clamp(0, 255);
-        output.setPixelRgba(x, y, tune(p.r), tune(p.g), tune(p.b), p.a.toInt());
-      }
-    }
-    final file = await _writePng(output, "nova_auto");
+    final input = await File(picked.path).readAsBytes();
+    final output = await Isolate.run(() => _autoEnhanceInBackground(input));
+    final file = await _writePngBytes(output, "nova_auto");
     if (!mounted) return;
     setState(() => _lastOutput = file.path);
     _message("اكتمل ضبط الإضاءة والتباين محلياً. هذه معالجة تلقائية وليست نموذج ذكاء اصطناعي سحابياً.");
@@ -78,40 +121,25 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
       return;
     }
     final limit = _layout == CollageLayout.grid3 ? 9 : 4;
-    final decoded = <img.Image>[];
-    for (final file in selected.take(limit)) {
-      final image = img.decodeImage(await File(file.path).readAsBytes());
-      if (image != null) decoded.add(image);
-    }
-    if (decoded.length < 2) throw const FormatException("لم يتم العثور على صورتين صالحتين");
-    const canvasSize = 1200, gap = 12;
-    final columns = _layout == CollageLayout.grid3 ? 3 : (_layout == CollageLayout.portrait ? 1 : 2);
-    final rows = _layout == CollageLayout.portrait ? decoded.length : (decoded.length / columns).ceil();
-    final cellWidth = (canvasSize - gap * (columns + 1)) ~/ columns;
-    final cellHeight = _layout == CollageLayout.portrait
-      ? (canvasSize - gap * (rows + 1)) ~/ rows : cellWidth;
-    final canvas = img.Image(width: canvasSize, height: canvasSize, numChannels: 4);
-    img.fill(canvas, color: img.ColorRgba8(248, 247, 252, 255));
-    for (var i = 0; i < decoded.length; i++) {
-      final row = _layout == CollageLayout.portrait ? i : i ~/ columns;
-      final col = _layout == CollageLayout.portrait ? 0 : i % columns;
-      final x = gap + col * (cellWidth + gap);
-      final y = gap + row * (cellHeight + gap);
-      final scale = math.max(cellWidth / decoded[i].width, cellHeight / decoded[i].height);
-      final resizedWidth = (decoded[i].width * scale).ceil();
-      final resizedHeight = (decoded[i].height * scale).ceil();
-      final resized = img.copyResize(decoded[i], width: resizedWidth, height: resizedHeight);
-      final fitted = img.copyCrop(resized,
-        x: (resizedWidth - cellWidth) ~/ 2,
-        y: (resizedHeight - cellHeight) ~/ 2,
-        width: cellWidth, height: cellHeight);
-      img.compositeImage(canvas, fitted, dstX: x, dstY: y);
-    }
-    final file = await _writePng(canvas, "nova_collage");
+    final inputs = await Future.wait(selected.take(limit).map((file) => File(file.path).readAsBytes()));
+    final layoutIndex = _layout.index;
+    final output = await Isolate.run(() => _collageInBackground(inputs, layoutIndex));
+    final file = await _writePngBytes(output, "nova_collage");
     if (!mounted) return;
     setState(() => _lastOutput = file.path);
-    _message("تم إنشاء الكولاج من " + decoded.length.toString() + " صور.");
+    _message("تم إنشاء الكولاج من " + inputs.length.toString() + " صور.");
   });
+
+  Future<File> _writePngBytes(Uint8List bytes, String prefix) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final outputDirectory = Directory(directory.path + "/NOVA_Exports");
+    await outputDirectory.create(recursive: true);
+    final file = File(outputDirectory.path + "/" + prefix + "_" +
+      DateTime.now().millisecondsSinceEpoch.toString() + ".png");
+    await file.writeAsBytes(bytes, flush: true);
+    await Gal.putImage(file.path, album: "NOVA Studio");
+    return file;
+  }
 
   Future<File> _writePng(img.Image image, String prefix) async {
     final directory = await getApplicationDocumentsDirectory();
