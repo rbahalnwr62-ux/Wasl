@@ -44,10 +44,18 @@ class TimelinePanel extends StatelessWidget {
     final duration = project.durationMs.clamp(1000, 24 * 60 * 60 * 1000);
     final contentWidth = (duration / 1000 * _pixelsPerSecond)
         .clamp(320.0, 12000.0).toDouble() + 84;
-    final canSplit = project.tracks.any((track) => track.clips.any(
+    TimelineTrack? selectedTrack;
+    for (final track in project.tracks) {
+      if (track.clips.any((clip) => clip.id == selectedClipId)) {
+        selectedTrack = track;
+        break;
+      }
+    }
+    final canEditSelected = selectedTrack != null && !selectedTrack.locked;
+    final canSplit = canEditSelected && selectedTrack!.clips.any(
       (clip) => clip.id == selectedClipId &&
-          playheadMs > clip.startMs && playheadMs < clip.endMs && !track.locked,
-    ));
+          playheadMs > clip.startMs && playheadMs < clip.endMs,
+    );
 
     return Container(
       decoration: BoxDecoration(
