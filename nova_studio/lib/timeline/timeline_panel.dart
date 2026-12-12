@@ -39,7 +39,7 @@ class TimelinePanel extends StatelessWidget {
     final theme = Theme.of(context);
     final duration = project.durationMs.clamp(1000, 24 * 60 * 60 * 1000);
     final contentWidth = (duration / 1000 * _pixelsPerSecond)
-        .clamp(320.0, 12000.0).toDouble();
+        .clamp(320.0, 12000.0).toDouble() + 84;
     final canSplit = project.tracks.any((track) => track.clips.any(
       (clip) => clip.id == selectedClipId &&
           playheadMs > clip.startMs && playheadMs < clip.endMs && !track.locked,
@@ -103,6 +103,16 @@ class TimelinePanel extends StatelessWidget {
                             return SizedBox(
                               height: 48,
                               child: Stack(children: [
+                                Positioned(
+                                  left: 3, top: 0, bottom: 0, width: 76,
+                                  child: Center(child: Text(
+                                    track.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 8, color: theme.colorScheme.onSurface.withValues(alpha: .72)),
+                                  )),
+                                ),
                                 Positioned.fill(
                                   child: Container(
                                     margin: const EdgeInsets.symmetric(vertical: 3),
@@ -114,7 +124,7 @@ class TimelinePanel extends StatelessWidget {
                                 ),
                                 for (final clip in track.clips)
                                   Positioned(
-                                    left: clip.startMs / 1000 * _pixelsPerSecond,
+                                    left: 84 + clip.startMs / 1000 * _pixelsPerSecond,
                                     top: 5,
                                     bottom: 5,
                                     width: (clip.durationMs / 1000 * _pixelsPerSecond)
@@ -123,7 +133,7 @@ class TimelinePanel extends StatelessWidget {
                                       onTap: () => onSelectClip(clip.id),
                                       onHorizontalDragUpdate: track.locked ? null : (details) {
                                         final deltaMs = (details.delta.dx / _pixelsPerSecond * 1000).round();
-                                        onMoveClip(track.id, clip.id, (clip.startMs + deltaMs).clamp(0, duration));
+                                        onMoveClip(track.id, clip.id, (clip.startMs + deltaMs).clamp(0, duration).toInt());
                                       },
                                       child: AnimatedContainer(
                                         duration: const Duration(milliseconds: 120),
@@ -156,7 +166,7 @@ class TimelinePanel extends StatelessWidget {
                       ),
                     ]),
                     Positioned(
-                      left: playheadMs / 1000 * _pixelsPerSecond,
+                      left: 84 + playheadMs / 1000 * _pixelsPerSecond,
                       top: 0,
                       bottom: 0,
                       child: IgnorePointer(child: Container(width: 1.5, color: theme.colorScheme.secondary)),
@@ -227,7 +237,7 @@ class _TimelineRulerPainter extends CustomPainter {
     final paint = Paint()..color = color..strokeWidth = .7;
     final seconds = (durationMs / 1000).ceil();
     for (var second = 0; second <= seconds; second++) {
-      final x = second * pixelsPerSecond;
+      final x = 84 + second * pixelsPerSecond;
       canvas.drawLine(Offset(x, second % 5 == 0 ? 7 : 12), Offset(x, size.height), paint);
       if (second % 5 == 0) {
         final label = (second ~/ 60).toString().padLeft(2, '0') + ':' +
