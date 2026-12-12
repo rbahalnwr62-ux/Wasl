@@ -13,6 +13,7 @@ import "package:shared_preferences/shared_preferences.dart";
 import "package:video_trimmer/video_trimmer.dart";
 import "timeline/timeline_models.dart";
 import "timeline/timeline_panel.dart";
+import "timeline/video_export_service.dart";
 
 void main() => runApp(const NovaApp());
 
@@ -1274,23 +1275,31 @@ class _NovaEditorState extends State<NovaEditor> {
 
   Future<void> exportVideo() async {
     if (selected == null || !isVideo) return message("اختر فيديو أولًا");
+    if (exporting) return;
     if (trimEnd <= trimStart) return message("حدد نقطة نهاية بعد نقطة البداية");
+
+    final project = timelineProject;
+    final videoTracks = project?.tracks.where((track) => track.kind == TrackKind.video).toList() ?? [];
+    if (videoTracks.isEmpty || videoTracks.first.clips.length != 1 ||
+        videoTracks.first.clips.first.startMs != 0) {
+      return message("التصدير الحالي يدعم مقطع فيديو واحدًا فقط. دمج المقاطع المتعددة قيد التنفيذ.");
+    }
+
+    final originalClip = videoTracks.first.clips.first;
+    final exportClip = originalClip.copyWith(
+      sourceInMs: trimStart.round(),
+      sourceOutMs: trimEnd.round(),
+    );
     setState(() => exporting = true);
     try {
-      final completer = Completer<String?>();
-      await trimmer.saveTrimmedVideo(
-        startValue: trimStart,
-        endValue: trimEnd,
-        storageDir: StorageDir.applicationDocumentsDirectory,
-        videoFolderName: "NOVA Studio",
-        videoFileName: "nova_${DateTime.now().millisecondsSinceEpoch}",
-        onSave: (path) {
-          if (!completer.isCompleted) completer.complete(path);
-        },
+      final result = await const VideoExportService().exportSingleClip(
+        trimmer: trimmer,
+        clip: exportClip,
       );
-      final path = await completer.future;
-      if (path == null) throw StateError("تعذر حفظ الفيديو بعد القص");
-      await Share.shareXFiles([XFile(path)], text: "تم التصدير من NOVA Studio");
+      await Share.shareXFiles(
+        [XFile(result.file.path)],
+        text: "تم تصدير الفيديو من NOVA Studio",
+      );
     } catch (error) {
       if (mounted) message("تعذر تصدير الفيديو: $error");
     } finally {
