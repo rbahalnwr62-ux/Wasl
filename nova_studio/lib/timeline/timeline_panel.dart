@@ -13,6 +13,8 @@ class TimelinePanel extends StatelessWidget {
     required this.onSelectClip,
     required this.onMoveClip,
     required this.onSplit,
+    required this.onDuplicateClip,
+    required this.onRemoveClip,
   });
 
   final TimelineProject project;
@@ -22,6 +24,8 @@ class TimelinePanel extends StatelessWidget {
   final ValueChanged<String> onSelectClip;
   final void Function(String trackId, String clipId, int newStartMs) onMoveClip;
   final VoidCallback onSplit;
+  final VoidCallback onDuplicateClip;
+  final VoidCallback onRemoveClip;
 
   static const double _pixelsPerSecond = 42;
 
@@ -64,6 +68,18 @@ class TimelinePanel extends StatelessWidget {
                 tooltip: 'تقسيم المقطع عند مؤشر التشغيل',
                 onPressed: canSplit ? onSplit : null,
                 icon: const Icon(Icons.content_cut_rounded, size: 18),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'تكرار المقطع',
+                onPressed: canEditSelected ? onDuplicateClip : null,
+                icon: const Icon(Icons.copy_rounded, size: 17),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'حذف المقطع من المشروع',
+                onPressed: canEditSelected ? onRemoveClip : null,
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
               ),
             ]),
           ),
