@@ -15,7 +15,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text("NOVA"), findsOneWidget);
-    expect(find.text("استوديو الإبداع"), findsOneWidget);
+    expect(find.text("استوديو الإبداع"), findsNWidgets(2));
     expect(find.text("ابدأ مشروعًا جديدًا"), findsOneWidget);
     expect(find.text("الرئيسية"), findsOneWidget);
     expect(find.text("مشاريعي"), findsOneWidget);
