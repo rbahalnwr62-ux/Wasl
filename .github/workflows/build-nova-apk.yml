@@ -20,6 +20,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.2"
           cache: true
 
       - name: Generate Android project
@@ -27,6 +28,7 @@ jobs:
         run: |
           flutter create --platforms=android --org com.nova .
           sed -i '/<application/i\    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application /<application android:requestLegacyExternalStorage="true" /' android/app/src/main/AndroidManifest.xml
 
       - uses: actions/setup-java@v5
         with:
