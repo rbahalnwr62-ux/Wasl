@@ -742,6 +742,24 @@ class _NovaHomeState extends State<NovaHome> {
           const _FeatureRow(icon: Icons.shield_outlined, title: "خصوصية الملفات",
               detail: "تُحفظ المشاريع محلياً داخل مساحة التطبيق على جهازك"),
           const SizedBox(height: 18),
+          const Text("حول NOVA Studio",
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.info_outline_rounded),
+              title: Text("NOVA Studio"),
+              subtitle: Text("استوديو لتحرير الصور والفيديو مع أدوات إبداعية محلية."),
+            ),
+          ),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.tag_rounded),
+              title: Text("رقم الإصدار"),
+              subtitle: Text("الإصدار 1.1.0 • Build 2"),
+            ),
+          ),
+          const SizedBox(height: 18),
           const Center(child: Text("NOVA STUDIO  •  CREATE WITHOUT LIMITS",
             style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: Color(0xff858a97)))),
         ],
