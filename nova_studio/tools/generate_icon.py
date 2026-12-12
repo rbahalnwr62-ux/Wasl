@@ -49,8 +49,8 @@ for y in range(SIZE):
     for x in range(SIZE):
         t = (x + y * 0.45) / (SIZE * 1.45)
         color = (
-            int(103 + (159 - 103) * t),
-            int(83 + (119 - 83) * t),
+            int(68 + (139 - 68) * t),
+            int(84 + (112 - 84) * t),
             int(220 + (255 - 220) * t),
             255,
         )
