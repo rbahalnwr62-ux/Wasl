@@ -34,9 +34,9 @@ void main() {
     expect(find.text("نهاري"), findsOneWidget);
     expect(find.text("ليلي"), findsOneWidget);
     expect(find.text("مزايا NOVA"), findsOneWidget);
-    expect(find.text("حول NOVA Studio"), findsNothing);
-    expect(find.text("رقم الإصدار"), findsNothing);
-    expect(find.text("Build 2"), findsNothing);
+    expect(find.text("حول NOVA Studio"), findsOneWidget);
+    expect(find.text("رقم الإصدار"), findsOneWidget);
+    expect(find.text("الإصدار 1.1.0 • Build 2"), findsOneWidget);
 
     await tester.tap(find.text("نهاري"));
     await tester.pumpAndSettle();
