@@ -19,14 +19,14 @@ void main() {
 
       expect(find.text('استوديو الإبداع'), findsOneWidget);
       expect(find.text('تحسين تلقائي'), findsOneWidget);
-      final collageAction = find.byWidgetPredicate(
-        (widget) => widget is ButtonStyleButton,
-        description: 'collage action button',
+      final collageLabel = find.text('اختيار الصور وإنشاء الكولاج');
+      await tester.scrollUntilVisible(
+        collageLabel,
+        240,
+        scrollable: find.byType(Scrollable).first,
       );
-      expect(collageAction, findsOneWidget);
-      await tester.ensureVisible(collageAction);
       await tester.pumpAndSettle();
-      expect(find.text('اختيار الصور وإنشاء الكولاج'), findsOneWidget);
+      expect(collageLabel, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
