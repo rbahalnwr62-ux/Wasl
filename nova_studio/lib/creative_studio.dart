@@ -76,6 +76,17 @@ Uint8List _collageInBackground(List<Uint8List> inputs, int layoutIndex) {
   return Uint8List.fromList(img.encodePng(canvas));
 }
 
+
+/// These top-level wrappers prevent closures inside State methods from
+/// carrying Flutter framework objects into background isolates.
+Future<Uint8List> _autoEnhanceOnIsolate(Uint8List bytes) =>
+    Isolate.run(() => _autoEnhanceInBackground(bytes));
+
+Future<Uint8List> _collageOnIsolate(
+  List<Uint8List> inputs,
+  int layoutIndex,
+) => Isolate.run(() => _collageInBackground(inputs, layoutIndex));
+
 enum CollageLayout { grid2, grid3, portrait }
 
 class CreativeStudioScreen extends StatefulWidget {
@@ -107,7 +118,7 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
     final picked = await _picker.pickImage(source: ImageSource.gallery);
     if (picked == null) return;
     final input = await File(picked.path).readAsBytes();
-    final output = await Isolate.run(() => _autoEnhanceInBackground(input));
+    final output = await _autoEnhanceOnIsolate(input);
     final file = await _writePngBytes(output, "nova_auto");
     if (!mounted) return;
     setState(() => _lastOutput = file.path);
@@ -123,7 +134,7 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
     final limit = _layout == CollageLayout.grid3 ? 9 : 4;
     final inputs = await Future.wait(selected.take(limit).map((file) => File(file.path).readAsBytes()));
     final layoutIndex = _layout.index;
-    final output = await Isolate.run(() => _collageInBackground(inputs, layoutIndex));
+    final output = await _collageOnIsolate(inputs, layoutIndex);
     final file = await _writePngBytes(output, "nova_collage");
     if (!mounted) return;
     setState(() => _lastOutput = file.path);
