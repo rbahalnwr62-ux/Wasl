@@ -1,7 +1,7 @@
 /// Pure-Dart timeline domain model for NOVA Studio.
 ///
-/// This layer deliberately contains no Flutter widgets or platform APIs so it
-/// can be tested independently from the media decoder/export implementation.
+/// Timeline operations are non-destructive: they update source ranges and
+/// timeline positions without modifying the user's original media files.
 enum TrackKind { video, image, audio, text, overlay, effect }
 
 class TimelineClip {
@@ -37,23 +37,20 @@ class TimelineClip {
     double? speed,
     double? volume,
     bool? enabled,
-  }) =>
-      TimelineClip(
-        id: id ?? this.id,
-        sourcePath: sourcePath ?? this.sourcePath,
-        startMs: startMs ?? this.startMs,
-        sourceInMs: sourceInMs ?? this.sourceInMs,
-        sourceOutMs: sourceOutMs ?? this.sourceOutMs,
-        speed: speed ?? this.speed,
-        volume: volume ?? this.volume,
-        enabled: enabled ?? this.enabled,
-      );
+  }) => TimelineClip(
+    id: id ?? this.id,
+    sourcePath: sourcePath ?? this.sourcePath,
+    startMs: startMs ?? this.startMs,
+    sourceInMs: sourceInMs ?? this.sourceInMs,
+    sourceOutMs: sourceOutMs ?? this.sourceOutMs,
+    speed: speed ?? this.speed,
+    volume: volume ?? this.volume,
+    enabled: enabled ?? this.enabled,
+  );
 
   void validate() {
     if (id.trim().isEmpty) throw ArgumentError('Clip id cannot be empty');
-    if (sourcePath.trim().isEmpty) {
-      throw ArgumentError('Clip source path cannot be empty');
-    }
+    if (sourcePath.trim().isEmpty) throw ArgumentError('Clip source path cannot be empty');
     if (startMs < 0 || sourceInMs < 0 || sourceOutMs <= sourceInMs) {
       throw ArgumentError('Clip time range is invalid');
     }
@@ -65,23 +62,35 @@ class TimelineClip {
     }
   }
 
-  /// Splits at a timeline timestamp and preserves source-time continuity.
-  /// Returns null when the playhead is outside the clip or on an edge.
   ({TimelineClip left, TimelineClip right})? splitAt(
     int playheadMs, {
     required String rightClipId,
   }) {
     if (playheadMs <= startMs || playheadMs >= endMs) return null;
-    final sourceSplit =
-        sourceInMs + ((playheadMs - startMs) * speed).round();
+    final sourceSplit = sourceInMs + ((playheadMs - startMs) * speed).round();
     if (sourceSplit <= sourceInMs || sourceSplit >= sourceOutMs) return null;
     return (
       left: copyWith(sourceOutMs: sourceSplit),
-      right: copyWith(
-        id: rightClipId,
-        startMs: playheadMs,
-        sourceInMs: sourceSplit,
-      ),
+      right: copyWith(id: rightClipId, startMs: playheadMs, sourceInMs: sourceSplit),
+    );
+  }
+
+  /// Trims the clip in source-time units. The removed head also advances its
+  /// timeline start, preserving the position of the remaining content.
+  TimelineClip trim({
+    int? newSourceInMs,
+    int? newSourceOutMs,
+  }) {
+    final nextIn = newSourceInMs ?? sourceInMs;
+    final nextOut = newSourceOutMs ?? sourceOutMs;
+    if (nextIn < sourceInMs || nextOut > sourceOutMs || nextOut <= nextIn) {
+      throw ArgumentError('Trim range must remain inside the original clip');
+    }
+    final removedHeadMs = ((nextIn - sourceInMs) / speed).round();
+    return copyWith(
+      startMs: startMs + removedHeadMs,
+      sourceInMs: nextIn,
+      sourceOutMs: nextOut,
     );
   }
 }
@@ -100,9 +109,7 @@ class TimelineTrack {
     final ids = <String>{};
     for (final clip in this.clips) {
       clip.validate();
-      if (!ids.add(clip.id)) {
-        throw ArgumentError('Duplicate clip id: ${clip.id}');
-      }
+      if (!ids.add(clip.id)) throw ArgumentError('Duplicate clip id: ${clip.id}');
     }
   }
 
@@ -115,9 +122,9 @@ class TimelineTrack {
   final bool visible;
 
   int get durationMs => clips.fold<int>(
-        0,
-        (latest, clip) => clip.enabled && clip.endMs > latest ? clip.endMs : latest,
-      );
+    0,
+    (latest, clip) => clip.enabled && clip.endMs > latest ? clip.endMs : latest,
+  );
 
   TimelineTrack copyWith({
     List<TimelineClip>? clips,
@@ -125,16 +132,15 @@ class TimelineTrack {
     bool? muted,
     bool? locked,
     bool? visible,
-  }) =>
-      TimelineTrack(
-        id: id,
-        kind: kind,
-        clips: clips ?? this.clips,
-        name: name ?? this.name,
-        muted: muted ?? this.muted,
-        locked: locked ?? this.locked,
-        visible: visible ?? this.visible,
-      );
+  }) => TimelineTrack(
+    id: id,
+    kind: kind,
+    clips: clips ?? this.clips,
+    name: name ?? this.name,
+    muted: muted ?? this.muted,
+    locked: locked ?? this.locked,
+    visible: visible ?? this.visible,
+  );
 }
 
 class TimelineProject {
@@ -147,18 +153,12 @@ class TimelineProject {
     this.playheadMs = 0,
   }) : tracks = List.unmodifiable(tracks) {
     if (id.trim().isEmpty) throw ArgumentError('Project id cannot be empty');
-    if (width <= 0 || height <= 0) {
-      throw ArgumentError('Canvas dimensions must be positive');
-    }
-    if (frameRate <= 0 || frameRate > 120) {
-      throw ArgumentError('Frame rate must be between 1 and 120');
-    }
+    if (width <= 0 || height <= 0) throw ArgumentError('Canvas dimensions must be positive');
+    if (frameRate <= 0 || frameRate > 120) throw ArgumentError('Frame rate must be between 1 and 120');
     if (playheadMs < 0) throw ArgumentError('Playhead cannot be negative');
     final ids = <String>{};
     for (final track in this.tracks) {
-      if (!ids.add(track.id)) {
-        throw ArgumentError('Duplicate track id: ${track.id}');
-      }
+      if (!ids.add(track.id)) throw ArgumentError('Duplicate track id: ${track.id}');
     }
   }
 
@@ -170,9 +170,9 @@ class TimelineProject {
   final int playheadMs;
 
   int get durationMs => tracks.fold<int>(
-        0,
-        (latest, track) => track.durationMs > latest ? track.durationMs : latest,
-      );
+    0,
+    (latest, track) => track.durationMs > latest ? track.durationMs : latest,
+  );
 
   TimelineProject addClip(String trackId, TimelineClip clip) {
     clip.validate();
@@ -184,7 +184,7 @@ class TimelineProject {
       if (track.clips.any((item) => item.id == clip.id)) {
         throw ArgumentError('Duplicate clip id: ${clip.id}');
       }
-      return track.copyWith(clips: [...track.clips, clip]);
+      return track.copyWith(clips: [...track.clips, clip]..sort((a, b) => a.startMs.compareTo(b.startMs)));
     }).toList();
     if (!found) throw ArgumentError('Track not found: $trackId');
     return copyWith(tracks: updated);
@@ -216,7 +216,7 @@ class TimelineProject {
         if (split == null) throw ArgumentError('Playhead must be inside the clip');
         clips..add(split.left)..add(split.right);
       }
-      return track.copyWith(clips: clips);
+      return track.copyWith(clips: clips..sort((a, b) => a.startMs.compareTo(b.startMs)));
     }).toList();
     if (!foundTrack) throw ArgumentError('Track not found: $trackId');
     if (!foundClip) throw ArgumentError('Clip not found: $clipId');
@@ -239,8 +239,83 @@ class TimelineProject {
         if (clip.id != clipId) return clip;
         foundClip = true;
         return clip.copyWith(startMs: newStartMs);
+      }).toList()..sort((a, b) => a.startMs.compareTo(b.startMs));
+      return track.copyWith(clips: clips);
+    }).toList();
+    if (!foundTrack) throw ArgumentError('Track not found: $trackId');
+    if (!foundClip) throw ArgumentError('Clip not found: $clipId');
+    return copyWith(tracks: updated);
+  }
+
+  TimelineProject removeClip({required String trackId, required String clipId}) {
+    var foundTrack = false;
+    var foundClip = false;
+    final updated = tracks.map((track) {
+      if (track.id != trackId) return track;
+      foundTrack = true;
+      if (track.locked) throw StateError('Track is locked');
+      final clips = track.clips.where((clip) {
+        if (clip.id == clipId) {
+          foundClip = true;
+          return false;
+        }
+        return true;
       }).toList();
       return track.copyWith(clips: clips);
+    }).toList();
+    if (!foundTrack) throw ArgumentError('Track not found: $trackId');
+    if (!foundClip) throw ArgumentError('Clip not found: $clipId');
+    return copyWith(tracks: updated);
+  }
+
+  TimelineProject duplicateClip({
+    required String trackId,
+    required String clipId,
+    required String newClipId,
+    int offsetMs = 0,
+  }) {
+    if (offsetMs < 0) throw ArgumentError('Duplicate offset cannot be negative');
+    var foundTrack = false;
+    var foundClip = false;
+    final updated = tracks.map((track) {
+      if (track.id != trackId) return track;
+      foundTrack = true;
+      if (track.locked) throw StateError('Track is locked');
+      if (track.clips.any((clip) => clip.id == newClipId)) {
+        throw ArgumentError('Duplicate clip id: $newClipId');
+      }
+      final source = track.clips.where((clip) => clip.id == clipId);
+      if (source.isEmpty) return track;
+      foundClip = true;
+      final copy = source.first.copyWith(
+        id: newClipId,
+        startMs: source.first.endMs + offsetMs,
+      );
+      return track.copyWith(clips: [...track.clips, copy]..sort((a, b) => a.startMs.compareTo(b.startMs)));
+    }).toList();
+    if (!foundTrack) throw ArgumentError('Track not found: $trackId');
+    if (!foundClip) throw ArgumentError('Clip not found: $clipId');
+    return copyWith(tracks: updated);
+  }
+
+  TimelineProject trimClip({
+    required String trackId,
+    required String clipId,
+    int? newSourceInMs,
+    int? newSourceOutMs,
+  }) {
+    var foundTrack = false;
+    var foundClip = false;
+    final updated = tracks.map((track) {
+      if (track.id != trackId) return track;
+      foundTrack = true;
+      if (track.locked) throw StateError('Track is locked');
+      final clips = track.clips.map((clip) {
+        if (clip.id != clipId) return clip;
+        foundClip = true;
+        return clip.trim(newSourceInMs: newSourceInMs, newSourceOutMs: newSourceOutMs);
+      }).toList();
+      return track.copyWith(clips: clips..sort((a, b) => a.startMs.compareTo(b.startMs)));
     }).toList();
     if (!foundTrack) throw ArgumentError('Track not found: $trackId');
     if (!foundClip) throw ArgumentError('Clip not found: $clipId');
@@ -253,13 +328,12 @@ class TimelineProject {
     int? height,
     int? frameRate,
     int? playheadMs,
-  }) =>
-      TimelineProject(
-        id: id,
-        tracks: tracks ?? this.tracks,
-        width: width ?? this.width,
-        height: height ?? this.height,
-        frameRate: frameRate ?? this.frameRate,
-        playheadMs: playheadMs ?? this.playheadMs,
-      );
+  }) => TimelineProject(
+    id: id,
+    tracks: tracks ?? this.tracks,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    frameRate: frameRate ?? this.frameRate,
+    playheadMs: playheadMs ?? this.playheadMs,
+  );
 }
