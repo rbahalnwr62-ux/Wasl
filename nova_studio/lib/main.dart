@@ -673,6 +673,10 @@ class _EditSnapshot {
         required this.overlayText,
         required this.textColor,
         required this.textSize,
+        required this.textBold,
+        required this.textItalic,
+        required this.textBackground,
+        required this.textFont,
       });
 
       final double brightness;
@@ -688,6 +692,10 @@ class _EditSnapshot {
       final String overlayText;
       final Color textColor;
       final double textSize;
+      final bool textBold;
+      final bool textItalic;
+      final bool textBackground;
+      final String textFont;
 }
 
 class NovaEditor extends StatefulWidget {
@@ -728,6 +736,10 @@ class _NovaEditorState extends State<NovaEditor> {
   String overlayText = "";
   Color textColor = Colors.white;
   double textSize = 48;
+  bool textBold = true;
+  bool textItalic = false;
+  bool textBackground = false;
+  String textFont = "افتراضي";
   int toolIndex = 0;
   final List<_EditSnapshot> undoStack = [];
   final List<_EditSnapshot> redoStack = [];
@@ -764,6 +776,10 @@ class _NovaEditorState extends State<NovaEditor> {
       overlayText = "";
       textColor = Colors.white;
       textSize = 48;
+      textBold = true;
+      textItalic = false;
+      textBackground = false;
+      textFont = "افتراضي";
       trimStart = 0;
       trimEnd = 0;
       playingTrim = false;
@@ -975,6 +991,10 @@ class _NovaEditorState extends State<NovaEditor> {
         overlayText: overlayText,
         textColor: textColor,
         textSize: textSize,
+        textBold: textBold,
+        textItalic: textItalic,
+        textBackground: textBackground,
+        textFont: textFont,
       );
 
   void _saveUndoPoint() {
@@ -998,6 +1018,10 @@ class _NovaEditorState extends State<NovaEditor> {
       overlayText = snapshot.overlayText;
       textColor = snapshot.textColor;
       textSize = snapshot.textSize;
+      textBold = snapshot.textBold;
+      textItalic = snapshot.textItalic;
+      textBackground = snapshot.textBackground;
+      textFont = snapshot.textFont;
     });
     renderImage();
   }
@@ -1030,7 +1054,10 @@ class _NovaEditorState extends State<NovaEditor> {
             style: TextStyle(
               fontSize: textSize * export.width / 360,
               color: textColor,
-              fontWeight: FontWeight.w800,
+              fontWeight: textBold ? FontWeight.w800 : FontWeight.w400,
+              fontStyle: textItalic ? FontStyle.italic : FontStyle.normal,
+              fontFamily: textFont == "Serif" ? "serif" : textFont == "Monospace" ? "monospace" : null,
+              backgroundColor: textBackground ? const Color(0x99000000) : null,
               shadows: const [
                 Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3)),
               ],
@@ -1298,7 +1325,10 @@ class _NovaEditorState extends State<NovaEditor> {
                   style: TextStyle(
                     fontSize: textSize.clamp(16, 48).toDouble(),
                     color: textColor,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: textBold ? FontWeight.w800 : FontWeight.w400,
+                    fontStyle: textItalic ? FontStyle.italic : FontStyle.normal,
+                    fontFamily: textFont == "Serif" ? "serif" : textFont == "Monospace" ? "monospace" : null,
+                    backgroundColor: textBackground ? const Color(0x99000000) : null,
                     shadows: const [
                       Shadow(
                         color: Colors.black87,
@@ -1455,30 +1485,34 @@ class _NovaEditorState extends State<NovaEditor> {
           else if (toolIndex == 3) ...[
             TextField(
               onTap: _saveUndoPoint,
-              onChanged: (value) {
-                setState(() => overlayText = value);
-              },
-              decoration: const InputDecoration(hintText: "اكتب نصًا عربيًا"),
+              onChanged: (value) => setState(() => overlayText = value),
+              maxLines: 3,
+              decoration: const InputDecoration(hintText: "اكتب نصًا عربيًا أو أضف عنوانًا"),
             ),
-            slider("حجم النص", textSize, 18, 110, (value) {
-              setState(() => textSize = value);
-            }, onChangeStart: (_) => _saveUndoPoint()),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                Colors.white,
-                Colors.black,
-                const Color(0xff9182ff),
-                const Color(0xfff3c969),
-              ].map((color) => GestureDetector(
-                    onTap: () {
-                      _saveUndoPoint();
-                      setState(() => textColor = color);
-                    },
-                    child: CircleAvatar(radius: 16, backgroundColor: color),
-                  )).toList(),
-            ),
+            const SizedBox(height: 10),
+            const Text("نوع الخط", style: TextStyle(fontSize: 10)),
+            const SizedBox(height: 5),
+            Wrap(spacing: 6, children: ["افتراضي", "Serif", "Monospace"].map((font) =>
+              ChoiceChip(label: Text(font), selected: textFont == font, onSelected: (_) {
+                _saveUndoPoint(); setState(() => textFont = font);
+              })).toList()),
+            slider("حجم النص", textSize, 18, 110, (value) => setState(() => textSize = value), onChangeStart: (_) => _saveUndoPoint()),
+            Wrap(spacing: 6, children: [
+              FilterChip(label: const Text("عريض"), selected: textBold, onSelected: (v) { _saveUndoPoint(); setState(() => textBold = v); }),
+              FilterChip(label: const Text("مائل"), selected: textItalic, onSelected: (v) { _saveUndoPoint(); setState(() => textItalic = v); }),
+              FilterChip(label: const Text("خلفية"), selected: textBackground, onSelected: (v) { _saveUndoPoint(); setState(() => textBackground = v); }),
+            ]),
+            const SizedBox(height: 10),
+            const Text("لون النص", style: TextStyle(fontSize: 10)),
+            const SizedBox(height: 7),
+            Wrap(spacing: 8, children: [
+              Colors.white, Colors.black, const Color(0xff9182ff), const Color(0xfff3c969),
+              const Color(0xff65d6c5), const Color(0xffff8b9a),
+            ].map((color) => GestureDetector(
+              onTap: () { _saveUndoPoint(); setState(() => textColor = color); },
+              child: CircleAvatar(radius: 16, backgroundColor: color,
+                child: textColor == color ? const Icon(Icons.check, size: 15, color: Colors.black) : null),
+            )).toList()),
           ] else if (toolIndex == 4) ...[
             Wrap(
               spacing: 6,
