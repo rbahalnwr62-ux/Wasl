@@ -96,7 +96,14 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
       final col = _layout == CollageLayout.portrait ? 0 : i % columns;
       final x = gap + col * (cellWidth + gap);
       final y = gap + row * (cellHeight + gap);
-      final fitted = img.copyResize(decoded[i], width: cellWidth, height: cellHeight, fit: img.Fit.cover);
+      final scale = math.max(cellWidth / decoded[i].width, cellHeight / decoded[i].height);
+      final resizedWidth = (decoded[i].width * scale).ceil();
+      final resizedHeight = (decoded[i].height * scale).ceil();
+      final resized = img.copyResize(decoded[i], width: resizedWidth, height: resizedHeight);
+      final fitted = img.copyCrop(resized,
+        x: (resizedWidth - cellWidth) ~/ 2,
+        y: (resizedHeight - cellHeight) ~/ 2,
+        width: cellWidth, height: cellHeight);
       img.compositeImage(canvas, fitted, dstX: x, dstY: y);
     }
     final file = await _writePng(canvas, "nova_collage");
