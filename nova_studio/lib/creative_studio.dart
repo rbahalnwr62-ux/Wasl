@@ -141,17 +141,6 @@ class _CreativeStudioScreenState extends State<CreativeStudioScreen> {
     return file;
   }
 
-  Future<File> _writePng(img.Image image, String prefix) async {
-    final directory = await getApplicationDocumentsDirectory();
-    final outputDirectory = Directory(directory.path + "/NOVA_Exports");
-    await outputDirectory.create(recursive: true);
-    final file = File(outputDirectory.path + "/" + prefix + "_" +
-      DateTime.now().millisecondsSinceEpoch.toString() + ".png");
-    await file.writeAsBytes(img.encodePng(image), flush: true);
-    await Gal.putImage(file.path, album: "NOVA Studio");
-    return file;
-  }
-
   Future<void> _shareOutput() async {
     final path = _lastOutput;
     if (path == null || !await File(path).exists()) return;
