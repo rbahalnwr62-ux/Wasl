@@ -883,7 +883,7 @@ class _NovaEditorState extends State<NovaEditor> {
   void _seekTimeline(int milliseconds) {
     final project = timelineProject;
     if (project == null) return;
-    final bounded = milliseconds.clamp(0, project.durationMs);
+    final bounded = milliseconds.clamp(0, project.durationMs).toInt();
     setState(() {
       timelinePlayheadMs = bounded;
       timelineProject = project.copyWith(playheadMs: bounded);
