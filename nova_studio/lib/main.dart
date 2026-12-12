@@ -14,26 +14,56 @@ import "package:video_trimmer/video_trimmer.dart";
 
 void main() => runApp(const NovaApp());
 
-class NovaApp extends StatelessWidget {
+class NovaApp extends StatefulWidget {
   const NovaApp({super.key});
+  @override
+  State<NovaApp> createState() => _NovaAppState();
+}
+
+class _NovaAppState extends State<NovaApp> {
+  ThemeMode _themeMode = ThemeMode.dark;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: "NOVA Studio",
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xff090a0d),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xff9182ff),
-          surface: Color(0xff111318),
-        ),
-      ),
-      home: const NovaHome(),
+  void initState() {
+    super.initState();
+    _loadTheme();
+  }
+
+  Future<void> _loadTheme() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _themeMode = prefs.getString("nova.themeMode") == "light" ? ThemeMode.light : ThemeMode.dark);
+  }
+
+  Future<void> _setTheme(ThemeMode mode) async {
+    setState(() => _themeMode = mode);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString("nova.themeMode", mode == ThemeMode.light ? "light" : "dark");
+  }
+
+  ThemeData _buildTheme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xff8878fa), brightness: brightness,
+      surface: dark ? const Color(0xff111318) : const Color(0xfff7f6fc));
+    return ThemeData(
+      useMaterial3: true, brightness: brightness, colorScheme: scheme,
+      scaffoldBackgroundColor: dark ? const Color(0xff090a0d) : const Color(0xfff4f3f9),
+      appBarTheme: AppBarTheme(backgroundColor: dark ? const Color(0xff090a0d) : const Color(0xfff4f3f9),
+        foregroundColor: dark ? Colors.white : const Color(0xff171525)),
+      navigationBarTheme: NavigationBarThemeData(backgroundColor: dark ? const Color(0xff101116) : Colors.white),
+      inputDecorationTheme: InputDecorationTheme(filled: true,
+        fillColor: dark ? const Color(0xff1b1d26) : const Color(0xffebe9f3),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false, title: "NOVA Studio",
+    theme: _buildTheme(Brightness.light), darkTheme: _buildTheme(Brightness.dark),
+    themeMode: _themeMode,
+    home: NovaHome(themeMode: _themeMode, onThemeModeChanged: _setTheme),
+  );
 }
 
 class _ProjectRecord {
@@ -153,7 +183,9 @@ class _ProjectStore {
 }
 
 class NovaHome extends StatefulWidget {
-  const NovaHome({super.key});
+  const NovaHome({super.key, required this.themeMode, required this.onThemeModeChanged});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
 
   @override
   State<NovaHome> createState() => _NovaHomeState();
@@ -288,11 +320,10 @@ class _NovaHomeState extends State<NovaHome> {
                 ],
               ),
             ),
-            IconButton(onPressed: () => setState(() => _tab = 2), icon: const Icon(Icons.settings_outlined)),
             IconButton(
-              tooltip: "مشاريعي",
-              onPressed: () => setState(() => _tab = 1),
-              icon: const CircleAvatar(radius: 17, backgroundColor: Color(0xff242333), child: Icon(Icons.folder_open_outlined, size: 18)),
+              tooltip: "الإعدادات",
+              onPressed: () => setState(() => _tab = 2),
+              icon: const Icon(Icons.settings_outlined),
             ),
           ],
         ),
@@ -510,56 +541,37 @@ class _NovaHomeState extends State<NovaHome> {
         children: [
           _homeHeader(),
           const Text("الإعدادات", style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          const Text("خصص تجربة NOVA Studio كما تحب", style: TextStyle(color: Color(0xff9297a4), fontSize: 12)),
+          const SizedBox(height: 22),
+          Card(child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [Icon(Icons.palette_outlined), SizedBox(width: 10), Text("المظهر", style: TextStyle(fontWeight: FontWeight.w700))]),
+              const SizedBox(height: 14),
+              Row(children: [
+                Expanded(child: _ThemeChoice(icon: Icons.dark_mode_outlined, label: "ليلي",
+                  selected: widget.themeMode == ThemeMode.dark, onTap: () => widget.onThemeModeChanged(ThemeMode.dark))),
+                const SizedBox(width: 10),
+                Expanded(child: _ThemeChoice(icon: Icons.light_mode_outlined, label: "نهاري",
+                  selected: widget.themeMode == ThemeMode.light, onTap: () => widget.onThemeModeChanged(ThemeMode.light))),
+              ]),
+            ]),
+          )),
+          const SizedBox(height: 12),
+          Card(child: ListTile(
+            leading: const Icon(Icons.info_outline), title: const Text("حول NOVA Studio"),
+            subtitle: const Text("محرر إبداعي للصور والفيديو"), trailing: const Icon(Icons.chevron_left),
+            onTap: () => showAboutDialog(context: context, applicationName: "NOVA Studio",
+              applicationVersion: "1.1.0", applicationLegalese: "صُنع للإبداع. ملفاتك تبقى على جهازك."),
+          )),
+          const Card(child: ListTile(
+            leading: Icon(Icons.tag), title: Text("رقم الإصدار"),
+            subtitle: Text("1.1.0"), trailing: Text("Build 2", style: TextStyle(color: Color(0xff9297a4))),
+          )),
           const SizedBox(height: 18),
-          ListTile(
-            leading: const Icon(Icons.lock_outline),
-            title: const Text("خصوصية الملفات"),
-            subtitle: const Text("تتم معالجة الوسائط على جهازك"),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                title: const Text("خصوصية الملفات"),
-                content: const Text("تُحفظ المشاريع المستوردة داخل مساحة التطبيق على هذا الجهاز. لا يرفع NOVA Studio ملفاتك إلى خادم من تلقاء نفسه."),
-                actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("حسنًا"))],
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: const Text("عن NOVA Studio"),
-            subtitle: const Text("إصدار 1.0.0"),
-            onTap: () => showAboutDialog(
-              context: context,
-              applicationName: "NOVA Studio",
-              applicationVersion: "1.0.0",
-              applicationLegalese: "محرر صور وأداة قص فيديو محلية.",
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_sweep_outlined),
-            title: const Text("مسح قائمة الأخيرة"),
-            onTap: () async {
-              if (_recent.isEmpty) {
-                _showMessage("قائمة المشاريع الأخيرة فارغة بالفعل");
-                return;
-              }
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text("مسح قائمة الأخيرة؟"),
-                  content: const Text("سيؤدي ذلك إلى إزالة المشاريع من القائمة فقط، ولن يحذف الملفات المحفوظة من الجهاز."),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text("إلغاء")),
-                    FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text("مسح القائمة")),
-                  ],
-                ),
-              );
-              if (confirmed != true) return;
-              final preferences = await SharedPreferences.getInstance();
-              await preferences.remove(_ProjectStore._recentKey);
-              if (mounted) setState(() => _recent.clear());
-            },
-          ),
+          const Center(child: Text("NOVA STUDIO  •  CREATE WITHOUT LIMITS",
+            style: TextStyle(fontSize: 9, letterSpacing: 1.2, color: Color(0xff9297a4)))),
         ],
       );
 
@@ -570,6 +582,26 @@ class _NovaHomeState extends State<NovaHome> {
     if (age.inDays < 1) return "قبل ${age.inHours} س";
     return "قبل ${age.inDays} ي";
   }
+}
+
+class _ThemeChoice extends StatelessWidget {
+  const _ThemeChoice({required this.icon, required this.label, required this.selected, required this.onTap});
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: onTap,
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(vertical: 15),
+      backgroundColor: selected ? Theme.of(context).colorScheme.primaryContainer : null,
+      side: BorderSide(color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor),
+    ),
+    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Icon(icon, size: 18), const SizedBox(width: 8), Text(label),
+    ]),
+  );
 }
 
 class _CreateCard extends StatelessWidget {
