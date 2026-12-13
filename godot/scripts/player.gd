@@ -1,39 +1,88 @@
 extends CharacterBody3D
 
-@export var walk_speed: float = 5.0
-@export var acceleration: float = 18.0
+@export var walk_speed: float = 4.8
+@export var acceleration: float = 16.0
 @export var gravity: float = 18.0
 var touch_direction := Vector2.ZERO
 var camera_pivot: Node3D
+var body_visual: Node3D
 
 func _ready() -> void:
 	_build_body()
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(0, 1.6, 0)
+	camera_pivot.position = Vector3(0, 2.15, 0)
 	add_child(camera_pivot)
+	var spring := SpringArm3D.new()
+	spring.spring_length = 6.4
+	spring.margin = 0.25
+	spring.rotation_degrees.x = -12.0
+	spring.collision_mask = 1
+	camera_pivot.add_child(spring)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0, 2.4, 6.8)
-	camera.rotation_degrees = Vector3(-12, 0, 0)
 	camera.current = true
-	camera_pivot.add_child(camera)
+	camera.fov = 72.0
+	spring.add_child(camera)
+
+func _capsule_mesh(radius: float, height: float, color: Color, pos: Vector3) -> MeshInstance3D:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	var visual := MeshInstance3D.new()
+	visual.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.88
+	visual.material_override = material
+	visual.position = pos
+	body_visual.add_child(visual)
+	return visual
 
 func _build_body() -> void:
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.34
-	capsule.height = 1.65
-	var visual := MeshInstance3D.new()
-	visual.mesh = capsule
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.88, 0.82, 0.69)
-	visual.material_override = material
-	visual.position.y = 0.85
-	add_child(visual)
+	body_visual = Node3D.new()
+	add_child(body_visual)
+	# A simple stylized civilian character silhouette with layered clothing.
+	_capsule_mesh(0.34, 1.15, Color(0.78, 0.76, 0.67), Vector3(0, 1.02, 0))
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.235
+	head_mesh.height = 0.47
+	var head := MeshInstance3D.new()
+	head.mesh = head_mesh
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.43, 0.27, 0.18)
+	head.material_override = skin
+	head.position = Vector3(0, 1.78, 0)
+	body_visual.add_child(head)
+	# White Sudanese-style head wrap, kept deliberately generic.
+	var wrap_mesh := SphereMesh.new()
+	wrap_mesh.radius = 0.245
+	wrap_mesh.height = 0.19
+	var wrap := MeshInstance3D.new()
+	wrap.mesh = wrap_mesh
+	var wrap_mat := StandardMaterial3D.new()
+	wrap_mat.albedo_color = Color(0.91, 0.88, 0.78)
+	wrap.material_override = wrap_mat
+	wrap.position = Vector3(0, 1.98, 0)
+	body_visual.add_child(wrap)
+	_capsule_mesh(0.12, 0.78, Color(0.70, 0.69, 0.62), Vector3(-0.40, 1.02, 0))
+	_capsule_mesh(0.12, 0.78, Color(0.70, 0.69, 0.62), Vector3(0.40, 1.02, 0))
+	_capsule_mesh(0.15, 0.78, Color(0.27, 0.29, 0.30), Vector3(-0.16, 0.38, 0))
+	_capsule_mesh(0.15, 0.78, Color(0.27, 0.29, 0.30), Vector3(0.16, 0.38, 0))
+	var shoe_mat := StandardMaterial3D.new()
+	shoe_mat.albedo_color = Color(0.16, 0.14, 0.12)
+	for side in [-1.0, 1.0]:
+		var shoe := MeshInstance3D.new()
+		var shoe_mesh := BoxMesh.new()
+		shoe_mesh.size = Vector3(0.28, 0.14, 0.42)
+		shoe.mesh = shoe_mesh
+		shoe.material_override = shoe_mat
+		shoe.position = Vector3(side * 0.16, 0.08, -0.06)
+		body_visual.add_child(shoe)
 	var shape := CollisionShape3D.new()
 	var collider := CapsuleShape3D.new()
 	collider.radius = 0.34
-	collider.height = 1.65
+	collider.height = 1.8
 	shape.shape = collider
-	shape.position.y = 0.85
+	shape.position.y = 0.9
 	add_child(shape)
 
 func _physics_process(delta: float) -> void:
@@ -45,7 +94,7 @@ func _physics_process(delta: float) -> void:
 		direction = direction.normalized()
 		velocity.x = move_toward(velocity.x, direction.x * walk_speed, acceleration * delta)
 		velocity.z = move_toward(velocity.z, direction.z * walk_speed, acceleration * delta)
-		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 10.0)
+		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 9.0)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
 		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
