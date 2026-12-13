@@ -10,6 +10,7 @@ var mission_label: Label
 var coins := 120
 var traffic_cars: Array[Node3D] = []
 var pedestrians: Array[Node3D] = []
+var vendor_stalls: Array[Node3D] = []
 var palm_fronds: Array[MeshInstance3D] = []
 var material_cache: Dictionary = {}
 var box_mesh_cache: Dictionary = {}
@@ -210,8 +211,66 @@ func _add_house(pos: Vector3, height: float, seed_x: int, seed_z: int) -> void:
 			if wy < height - 0.3:
 				_box(self, Vector3(1.15, 1.05, 0.10), pos + Vector3(wx, wy, -depth * 0.5 - 0.09), Color(0.12, 0.23, 0.27), 0.35)
 				_box(self, Vector3(1.28, 0.10, 0.24), pos + Vector3(wx, wy + 0.58, -depth * 0.5 - 0.12), Color(0.46, 0.37, 0.28))
+				if (seed_x + seed_z + floor + column) % 3 == 0:
+					_box(self, Vector3(0.48, 0.28, 0.34), pos + Vector3(wx + 0.82, wy - 0.48, -depth * 0.5 - 0.16), Color(0.78, 0.77, 0.70), 0.72)
+					_box(self, Vector3(0.32, 0.16, 0.035), pos + Vector3(wx + 0.82, wy - 0.48, -depth * 0.35 - 0.20), Color(0.24, 0.27, 0.27), 0.5)
+				if column == 1 and floor == 0 and (seed_x + seed_z) % 2 == 0:
+					_box(self, Vector3(1.9, 0.12, 0.72), pos + Vector3(wx, wy - 0.67, -depth * 0.5 - 0.38), Color(0.57, 0.49, 0.39))
+					_box(self, Vector3(1.9, 0.09, 0.09), pos + Vector3(wx, wy - 0.18, -depth * 0.5 - 0.70), Color(0.30, 0.28, 0.25), 0.6)
+					for rail_side in [-1.0, 1.0]:
+						_box(self, Vector3(0.09, 0.48, 0.58), pos + Vector3(wx + rail_side * 0.91, wy - 0.40, -depth * 0.5 - 0.43), Color(0.30, 0.28, 0.25), 0.6)
 	# Small exterior stair/stoop.
 	_box(self, Vector3(1.8, 0.18, 0.75), pos + Vector3(0, 0.09, -depth * 0.5 - 0.38), Color(0.57, 0.48, 0.38))
+	_add_rooftop_equipment(pos, width, depth, height, seed_x, seed_z)
+
+func _add_rooftop_equipment(pos: Vector3, width: float, depth: float, height: float, seed_x: int, seed_z: int) -> void:
+	if (seed_x + seed_z) % 3 != 0:
+		return
+	var roof := Node3D.new()
+	roof.position = pos + Vector3(width * 0.24, height + 0.42, -depth * 0.10)
+	add_child(roof)
+
+	var tank_mesh := CylinderMesh.new()
+	tank_mesh.top_radius = 0.40
+	tank_mesh.bottom_radius = 0.46
+	tank_mesh.height = 1.18
+	tank_mesh.radial_segments = 20
+	var tank := MeshInstance3D.new()
+	tank.mesh = tank_mesh
+	tank.position.y = 0.62
+	tank.material_override = _material(Color(0.36, 0.44, 0.46), 0.72, 0.12)
+	roof.add_child(tank)
+
+	var lid_mesh := CylinderMesh.new()
+	lid_mesh.top_radius = 0.41
+	lid_mesh.bottom_radius = 0.41
+	lid_mesh.height = 0.08
+	var lid := MeshInstance3D.new()
+	lid.mesh = lid_mesh
+	lid.position.y = 1.24
+	lid.material_override = _material(Color(0.25, 0.32, 0.34), 0.68, 0.18)
+	roof.add_child(lid)
+	_box(roof, Vector3(0.10, 0.85, 0.10), Vector3(0.30, 0.42, 0.18), Color(0.34, 0.42, 0.43), 0.68)
+
+	var mast_mesh := CylinderMesh.new()
+	mast_mesh.top_radius = 0.025
+	mast_mesh.bottom_radius = 0.035
+	mast_mesh.height = 0.72
+	var mast := MeshInstance3D.new()
+	mast.mesh = mast_mesh
+	mast.position = Vector3(-width * 0.56, 0.38, depth * 0.62)
+	mast.material_override = _material(Color(0.28, 0.29, 0.28), 0.58, 0.4)
+	roof.add_child(mast)
+
+	var dish_mesh := SphereMesh.new()
+	dish_mesh.radius = 0.42
+	dish_mesh.height = 0.14
+	var dish := MeshInstance3D.new()
+	dish.mesh = dish_mesh
+	dish.position = Vector3(-width * 0.56, 0.78, depth * 0.62)
+	dish.rotation.x = deg_to_rad(-34.0)
+	dish.material_override = _material(Color(0.48, 0.50, 0.48), 0.48, 0.36)
+	roof.add_child(dish)
 
 func _add_palm(pos: Vector3) -> void:
 	var trunk_mesh := CylinderMesh.new()
