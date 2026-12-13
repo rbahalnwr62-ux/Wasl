@@ -7,6 +7,10 @@ const ASPHALT_SHADER = preload("res://shaders/asphalt.gdshader")
 const PLASTER_SHADER = preload("res://shaders/plaster.gdshader")
 var player: CharacterBody3D
 var mission_label: Label
+var time_label: Label
+var sun_light: DirectionalLight3D
+var sky_material: ProceduralSkyMaterial
+var active_environment: Environment
 var coins := 120
 var traffic_cars: Array[Node3D] = []
 var pedestrians: Array[Node3D] = []
@@ -19,6 +23,7 @@ var world_clock := 0.0
 
 func _process(delta: float) -> void:
 	world_clock += delta
+	_update_day_cycle()
 	for car in traffic_cars:
 		var speed := float(car.get_meta("speed"))
 		car.position.z += speed * delta
@@ -47,6 +52,31 @@ func _process(delta: float) -> void:
 	for frond in palm_fronds:
 		var phase := float(frond.get_meta("wind_phase"))
 		frond.rotation.z = float(frond.get_meta("base_roll")) + sin(world_clock * 1.15 + phase) * 0.035
+
+func _update_day_cycle() -> void:
+	# One complete in-game day lasts 12 real minutes.
+	var day_phase := fposmod(0.30 + world_clock / 720.0, 1.0)
+	var daylight := clampf(sin(day_phase * TAU), 0.06, 1.0)
+	var sun_blend := smoothstep(0.06, 0.86, daylight)
+
+	if sun_light != null:
+		sun_light.rotation_degrees = Vector3(lerp(8.0, -58.0, sun_blend), day_phase * 360.0 - 28.0, 0.0)
+		sun_light.light_energy = lerp(0.05, 1.35, sun_blend)
+		sun_light.light_color = Color(0.40, 0.47, 0.68).lerp(Color(1.0, 0.78, 0.56), sun_blend)
+	if sky_material != null:
+		sky_material.sky_top_color = Color(0.012, 0.025, 0.060).lerp(Color(0.12, 0.27, 0.39), sun_blend)
+		sky_material.sky_horizon_color = Color(0.075, 0.095, 0.17).lerp(Color(0.88, 0.64, 0.39), sun_blend)
+	if active_environment != null:
+		active_environment.ambient_light_color = Color(0.18, 0.22, 0.32).lerp(Color(0.78, 0.70, 0.58), sun_blend)
+		active_environment.ambient_light_energy = lerp(0.22, 0.72, sun_blend)
+		active_environment.fog_light_color = Color(0.10, 0.13, 0.22).lerp(Color(0.78, 0.64, 0.49), sun_blend)
+
+	if time_label != null:
+		var total_minutes := int(day_phase * 24.0 * 60.0) + 360
+		total_minutes = total_minutes % (24 * 60)
+		var hour := total_minutes / 60
+		var minute := total_minutes % 60
+		time_label.text = "الوقت داخل اللعبة: %02d:%02d" % [hour, minute]
 
 func _ready() -> void:
 	_build_environment()
@@ -129,6 +159,8 @@ func _build_environment() -> void:
 	env.fog_light_color = Color(0.78, 0.64, 0.49)
 	env.fog_density = 0.0018
 	world_env.environment = env
+	active_environment = env
+	sky_material = sky_mat
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
@@ -137,6 +169,7 @@ func _build_environment() -> void:
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 110.0
+	sun_light = sun
 	add_child(sun)
 
 	var sand_body := _solid_box(self, Vector3(220, 1, 220), Vector3(0, -0.55, 0), Color(0.63, 0.46, 0.29))
@@ -503,6 +536,9 @@ func _build_hud() -> void:
 	title.text = "السودان الواقعي  |  الخرطوم"
 	title.add_theme_font_size_override("font_size", 22)
 	text_box.add_child(title)
+	time_label = Label.new()
+	time_label.text = "الوقت داخل اللعبة: 13:12"
+	text_box.add_child(time_label)
 	mission_label = Label.new()
 	mission_label.text = "المهمة: استكشف ضفاف النيل"
 	text_box.add_child(mission_label)
