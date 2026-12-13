@@ -319,6 +319,16 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 	_box(car, Vector3(1.85, 0.62, 3.65), Vector3(0, 0.62, 0), paint, 0.42)
 	_box(car, Vector3(1.58, 0.78, 1.92), Vector3(0, 1.24, -0.18), Color(0.12, 0.19, 0.22), 0.28)
 	_box(car, Vector3(1.42, 0.08, 1.72), Vector3(0, 1.66, -0.18), paint, 0.38)
+	# Glazing panels, rubber seals and metal door trim make the cabin read as a vehicle.
+	var glass_color := Color(0.045, 0.13, 0.16)
+	_box(car, Vector3(1.34, 0.46, 0.055), Vector3(0, 1.35, -1.16), Color(0.08, 0.19, 0.22), 0.18)
+	_box(car, Vector3(1.30, 0.42, 0.055), Vector3(0, 1.35, 0.80), glass_color, 0.20)
+	for side in [-1.0, 1.0]:
+		_box(car, Vector3(0.055, 0.43, 0.62), Vector3(side * 0.80, 1.34, -0.63), glass_color, 0.18)
+		_box(car, Vector3(0.055, 0.43, 0.62), Vector3(side * 0.80, 1.34, 0.21), glass_color, 0.18)
+		_box(car, Vector3(0.07, 0.42, 0.08), Vector3(side * 0.81, 1.34, -0.20), Color(0.19, 0.21, 0.20), 0.52)
+		_box(car, Vector3(0.08, 0.07, 0.22), Vector3(side * 0.88, 1.12, -0.72), Color(0.12, 0.13, 0.13), 0.48)
+		_box(car, Vector3(0.07, 0.06, 0.30), Vector3(side * 0.86, 0.76, -0.15), Color(0.56, 0.55, 0.49), 0.44)
 	_box(car, Vector3(1.78, 0.16, 0.16), Vector3(0, 0.43, -1.82), Color(0.19, 0.20, 0.20), 0.5)
 	_box(car, Vector3(1.78, 0.16, 0.16), Vector3(0, 0.43, 1.82), Color(0.19, 0.20, 0.20), 0.5)
 	for side in [-1.0, 1.0]:
@@ -337,6 +347,17 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 			wheel.material_override = _material(Color(0.075, 0.075, 0.07), 0.95)
 			wheel.set_meta("is_wheel", true)
 			car.add_child(wheel)
+			var hub_mesh := CylinderMesh.new()
+			hub_mesh.top_radius = 0.135
+			hub_mesh.bottom_radius = 0.135
+			hub_mesh.height = 0.24
+			hub_mesh.radial_segments = 16
+			var hub := MeshInstance3D.new()
+			hub.mesh = hub_mesh
+			hub.rotation.z = PI * 0.5
+			hub.position = Vector3(side * 1.075, 0.37, axle_z)
+			hub.material_override = _material(Color(0.38, 0.40, 0.39), 0.38, 0.72)
+			car.add_child(hub)
 	traffic_cars.append(car)
 
 func _add_street_vendors() -> void:
