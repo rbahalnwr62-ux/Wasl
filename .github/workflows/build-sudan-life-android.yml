@@ -44,7 +44,19 @@ jobs:
           include-templates: true
 
       - name: Import and validate Godot project
-        run: godot --headless --editor --path godot --quit
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --editor --path godot --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -E "^(ERROR:|SCRIPT ERROR:)" /tmp/godot-import.log; then
+            echo "Godot reported import or script errors."
+            exit 1
+          fi
+          godot --headless --path godot --quit-after 3 2>&1 | tee /tmp/godot-runtime.log
+          if grep -E "^(ERROR:|SCRIPT ERROR:)" /tmp/godot-runtime.log; then
+            echo "Godot reported runtime errors."
+            exit 1
+          fi
 
       - name: Export debug APK
         run: |
