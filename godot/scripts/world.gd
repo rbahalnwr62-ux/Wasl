@@ -50,6 +50,14 @@ func _build_environment() -> void:
 	add_child(sun)
 
 	_box(self, Vector3(180, 1, 180), Vector3(0, -0.55, 0), Color(0.70, 0.53, 0.32))
+	var ground_body := StaticBody3D.new()
+	ground_body.position = Vector3(0, -0.55, 0)
+	var ground_collision := CollisionShape3D.new()
+	var ground_shape := BoxShape3D.new()
+	ground_shape.size = Vector3(180, 1, 180)
+	ground_collision.shape = ground_shape
+	ground_body.add_child(ground_collision)
+	add_child(ground_body)
 	# Nile river and sandy banks.
 	_box(self, Vector3(180, 0.18, 22), Vector3(0, 0.05, -34), Color(0.08, 0.39, 0.53))
 	_box(self, Vector3(180, 0.22, 2.8), Vector3(0, 0.02, -22), Color(0.84, 0.70, 0.48))
