@@ -6,6 +6,9 @@ extends CharacterBody3D
 var touch_direction := Vector2.ZERO
 var camera_pivot: Node3D
 var body_visual: Node3D
+var animated_limbs: Array[MeshInstance3D] = []
+var limb_phase_offsets: Array[float] = []
+var walk_phase := 0.0
 
 func _ready() -> void:
 	_build_body()
@@ -63,10 +66,14 @@ func _build_body() -> void:
 	wrap.material_override = wrap_mat
 	wrap.position = Vector3(0, 1.98, 0)
 	body_visual.add_child(wrap)
-	_capsule_mesh(0.12, 0.78, Color(0.70, 0.69, 0.62), Vector3(-0.40, 1.02, 0))
-	_capsule_mesh(0.12, 0.78, Color(0.70, 0.69, 0.62), Vector3(0.40, 1.02, 0))
-	_capsule_mesh(0.15, 0.78, Color(0.27, 0.29, 0.30), Vector3(-0.16, 0.38, 0))
-	_capsule_mesh(0.15, 0.78, Color(0.27, 0.29, 0.30), Vector3(0.16, 0.38, 0))
+	animated_limbs.append(_capsule_mesh(0.12, 0.78, Color(0.70, 0.69, 0.62), Vector3(-0.40, 1.02, 0)))
+	limb_phase_offsets.append(0.0)
+	animated_limbs.append(_capsule_mesh(0.12, 0.78, Color(0.70, 0.69, 0.62), Vector3(0.40, 1.02, 0)))
+	limb_phase_offsets.append(PI)
+	animated_limbs.append(_capsule_mesh(0.15, 0.78, Color(0.27, 0.29, 0.30), Vector3(-0.16, 0.38, 0)))
+	limb_phase_offsets.append(PI)
+	animated_limbs.append(_capsule_mesh(0.15, 0.78, Color(0.27, 0.29, 0.30), Vector3(0.16, 0.38, 0)))
+	limb_phase_offsets.append(0.0)
 	var shoe_mat := StandardMaterial3D.new()
 	shoe_mat.albedo_color = Color(0.16, 0.14, 0.12)
 	for side in [-1.0, 1.0]:
@@ -80,9 +87,9 @@ func _build_body() -> void:
 	var shape := CollisionShape3D.new()
 	var collider := CapsuleShape3D.new()
 	collider.radius = 0.34
-	collider.height = 1.8
+	collider.height = 2.0
 	shape.shape = collider
-	shape.position.y = 0.9
+	shape.position.y = 1.0
 	add_child(shape)
 
 func _physics_process(delta: float) -> void:
@@ -90,19 +97,28 @@ func _physics_process(delta: float) -> void:
 	input_vector += touch_direction
 	input_vector = input_vector.limit_length(1.0)
 	var direction := Vector3(input_vector.x, 0, input_vector.y)
-	if direction.length() > 0.05:
+	var moving := direction.length() > 0.05
+	if moving:
 		direction = direction.normalized()
 		velocity.x = move_toward(velocity.x, direction.x * walk_speed, acceleration * delta)
 		velocity.z = move_toward(velocity.z, direction.z * walk_speed, acceleration * delta)
 		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 9.0)
+		walk_phase += delta * 9.0
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
 		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+		walk_phase = lerp(walk_phase, 0.0, delta * 8.0)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
 		velocity.y = -0.2
 	move_and_slide()
+
+	for index in range(animated_limbs.size()):
+		var swing := sin(walk_phase + limb_phase_offsets[index])
+		var amplitude := 0.32 if index < 2 else 0.48
+		animated_limbs[index].rotation.x = swing * amplitude
+	body_visual.position.y = absf(sin(walk_phase * 2.0)) * 0.035 if moving else lerp(body_visual.position.y, 0.0, delta * 8.0)
 
 func set_touch_direction(value: Vector2) -> void:
 	touch_direction = value.limit_length(1.0)
