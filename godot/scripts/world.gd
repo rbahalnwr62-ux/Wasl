@@ -146,7 +146,7 @@ func _toggle_vehicle() -> bool:
 func _build_district_landmarks() -> void:
 	# A small neighborhood mosque with a courtyard, dome and minaret.
 	var mosque := Node3D.new()
-	mosque.position = Vector3(-27.0, 0.0, 8.0)
+	mosque.position = Vector3(-75.0, 0.0, 85.0)
 	add_child(mosque)
 	_box(mosque, Vector3(12.0, 3.8, 10.0), Vector3(0, 1.9, 0), Color(0.82, 0.76, 0.63))
 	_box(mosque, Vector3(13.0, 0.35, 11.0), Vector3(0, 3.95, 0), Color(0.48, 0.40, 0.30))
@@ -172,7 +172,7 @@ func _build_district_landmarks() -> void:
 	_box(mosque, Vector3(1.2, 0.22, 1.2), Vector3(7.0, 8.9, 2.0), Color(0.64, 0.53, 0.36))
 	# Simple bus stop shelter marking a second city activity zone.
 	var bus_stop := Node3D.new()
-	bus_stop.position = Vector3(12.0, 0.0, 55.0)
+	bus_stop.position = Vector3(12.0, 0.0, -18.0)
 	add_child(bus_stop)
 	_box(bus_stop, Vector3(7.0, 0.18, 2.8), Vector3(0, 0.12, 0), Color(0.46, 0.42, 0.34))
 	_box(bus_stop, Vector3(7.0, 0.16, 2.8), Vector3(0, 2.8, 0), Color(0.66, 0.22, 0.12))
@@ -615,7 +615,7 @@ func _build_hud() -> void:
 	mission_label.text = "المهمة: استكشف ضفاف النيل"
 	text_box.add_child(mission_label)
 	var hint := Label.new()
-	hint.text = "استخدم WASD أو الأسهم للحركة"
+	hint.text = "WASD للحركة • E أو تفاعل للقيادة والخروج"
 	text_box.add_child(hint)
 	_add_touch_controls(layer)
 
