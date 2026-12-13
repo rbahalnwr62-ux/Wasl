@@ -7,24 +7,38 @@ var coins := 120
 
 func _ready() -> void:
 	_build_environment()
+	_build_environment_details()
 	_build_player()
 	_build_hud()
 
-func _material(color: Color, roughness := 1.0) -> StandardMaterial3D:
+func _material(color: Color, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.roughness = roughness
+	m.metallic = metallic
 	return m
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
+func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, roughness := 0.9) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = pos
-	node.material_override = _material(color)
+	node.material_override = _material(color, roughness)
 	parent.add_child(node)
 	return node
+
+func _solid_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var visual := _box(body, size, Vector3.ZERO, color)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	parent.add_child(body)
+	return body
 
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -32,67 +46,131 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.19, 0.39, 0.52)
-	sky_mat.sky_horizon_color = Color(0.83, 0.69, 0.49)
+	sky_mat.sky_top_color = Color(0.12, 0.27, 0.39)
+	sky_mat.sky_horizon_color = Color(0.88, 0.64, 0.39)
+	sky_mat.ground_bottom_color = Color(0.24, 0.19, 0.14)
+	sky_mat.ground_horizon_color = Color(0.68, 0.52, 0.37)
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.72, 0.70, 0.62)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_color = Color(0.78, 0.70, 0.58)
+	env.ambient_light_energy = 0.72
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 5.0
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.78, 0.64, 0.49)
+	env.fog_density = 0.0018
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -32, 0)
-	sun.light_color = Color(1.0, 0.83, 0.63)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-42, -28, 0)
+	sun.light_color = Color(1.0, 0.78, 0.56)
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 110.0
 	add_child(sun)
 
-	_box(self, Vector3(180, 1, 180), Vector3(0, -0.55, 0), Color(0.70, 0.53, 0.32))
-	var ground_body := StaticBody3D.new()
-	ground_body.position = Vector3(0, -0.55, 0)
-	var ground_collision := CollisionShape3D.new()
-	var ground_shape := BoxShape3D.new()
-	ground_shape.size = Vector3(180, 1, 180)
-	ground_collision.shape = ground_shape
-	ground_body.add_child(ground_collision)
-	add_child(ground_body)
-	# Nile river and sandy banks.
-	_box(self, Vector3(180, 0.18, 22), Vector3(0, 0.05, -34), Color(0.08, 0.39, 0.53))
-	_box(self, Vector3(180, 0.22, 2.8), Vector3(0, 0.02, -22), Color(0.84, 0.70, 0.48))
-	_box(self, Vector3(180, 0.22, 2.8), Vector3(0, 0.02, -46), Color(0.84, 0.70, 0.48))
-	# Main road.
-	_box(self, Vector3(11, 0.12, 150), Vector3(0, 0.04, 18), Color(0.22, 0.23, 0.22))
-	for z in range(-48, 90, 12):
-		_box(self, Vector3(0.22, 0.04, 5), Vector3(0, 0.12, float(z)), Color(0.92, 0.83, 0.61))
-	# Neighborhood blocks.
-	for i in range(7):
-		for j in range(5):
-			var x := -48.0 + float(i) * 16.0
-			var z := -4.0 + float(j) * 18.0
-			if abs(x) < 12.0:
+	_solid_box(self, Vector3(220, 1, 220), Vector3(0, -0.55, 0), Color(0.63, 0.46, 0.29))
+	# Nile water with a softer blue-green surface and sandy banks.
+	var water := _box(self, Vector3(220, 0.16, 25), Vector3(0, 0.02, -37), Color(0.045, 0.30, 0.39), 0.22)
+	water.material_override = _material(Color(0.045, 0.30, 0.39), 0.2, 0.28)
+	_box(self, Vector3(220, 0.24, 3.4), Vector3(0, 0.0, -22.8), Color(0.82, 0.67, 0.46))
+	_box(self, Vector3(220, 0.24, 3.4), Vector3(0, 0.0, -51.2), Color(0.82, 0.67, 0.46))
+	# Asphalt road, shoulders, pavements and lane markings.
+	_box(self, Vector3(13, 0.16, 170), Vector3(0, 0.02, 18), Color(0.15, 0.16, 0.16))
+	_box(self, Vector3(1.2, 0.18, 170), Vector3(-7.1, 0.03, 18), Color(0.70, 0.61, 0.46))
+	_box(self, Vector3(1.2, 0.18, 170), Vector3(7.1, 0.03, 18), Color(0.70, 0.61, 0.46))
+	for z in range(-60, 100, 10):
+		_box(self, Vector3(0.18, 0.035, 4.2), Vector3(0, 0.115, float(z)), Color(0.92, 0.84, 0.66))
+	for side in [-1.0, 1.0]:
+		_box(self, Vector3(3.0, 0.2, 170), Vector3(side * 9.0, 0.0, 18), Color(0.75, 0.64, 0.49))
+	# Neighborhoods: varied heights, roof parapets, doors, shaded windows and balconies.
+	for i in range(8):
+		for j in range(6):
+			var x := -58.0 + float(i) * 16.5
+			var z := -7.0 + float(j) * 17.0
+			if abs(x) < 15.0:
 				continue
-			var h := 3.5 + float((i * 3 + j * 7) % 4) * 1.15
-			var house := _box(self, Vector3(8.5, h, 7.5), Vector3(x, h * 0.5, z), Color(0.73, 0.59, 0.42))
-			house.material_override = _material(Color(0.73, 0.59, 0.42))
-			_box(self, Vector3(8.7, 0.35, 7.7), Vector3(x, h + 0.12, z), Color(0.47, 0.35, 0.25))
-			_box(self, Vector3(1.0, 1.8, 0.12), Vector3(x, 1.0, z - 3.82), Color(0.22, 0.31, 0.31))
-	# Palm trees along the river and roads.
-	for i in range(18):
-		var x := -72.0 + float(i) * 8.5
-		_add_palm(Vector3(x, 0, -19.0))
+			var h := 4.0 + float((i * 3 + j * 7) % 4) * 1.05
+			_add_house(Vector3(x, 0, z), h, i, j)
+	# Palm-lined riverfront.
+	for i in range(22):
+		var x := -86.0 + float(i) * 8.0
+		_add_palm(Vector3(x, 0, -20.2))
 		if i % 2 == 0:
-			_add_palm(Vector3(x + 3.0, 0, -50.0))
+			_add_palm(Vector3(x + 2.0, 0, -53.0))
+	# Street lamps along the main road.
+	for z in range(-48, 92, 24):
+		_add_lamp(Vector3(-8.5, 0, float(z)))
+		_add_lamp(Vector3(8.5, 0, float(z)))
+
+func _add_house(pos: Vector3, height: float, seed_x: int, seed_z: int) -> void:
+	var width := 8.0 + float((seed_x + seed_z) % 3) * 1.0
+	var depth := 7.2 + float(seed_z % 2) * 1.0
+	var wall_colors := [Color(0.76, 0.63, 0.47), Color(0.69, 0.55, 0.40), Color(0.83, 0.72, 0.57)]
+	var wall_color: Color = wall_colors[(seed_x + seed_z) % wall_colors.size()]
+	_solid_box(self, Vector3(width, height, depth), pos + Vector3(0, height * 0.5, 0), wall_color)
+	_box(self, Vector3(width + 0.35, 0.28, depth + 0.35), pos + Vector3(0, height + 0.12, 0), Color(0.42, 0.32, 0.24))
+	# Raised roof edge gives the flat-roofed Khartoum buildings a recognizable silhouette.
+	_box(self, Vector3(width + 0.15, 0.48, 0.22), pos + Vector3(0, height + 0.48, -depth * 0.5), Color(0.60, 0.48, 0.36))
+	_box(self, Vector3(width + 0.15, 0.48, 0.22), pos + Vector3(0, height + 0.48, depth * 0.5), Color(0.60, 0.48, 0.36))
+	# Recessed-looking door and repeated dark window openings on the street-facing side.
+	_box(self, Vector3(1.15, 2.15, 0.12), pos + Vector3(0, 1.08, -depth * 0.5 - 0.07), Color(0.25, 0.20, 0.16))
+	for floor in range(max(1, int(height / 2.2))):
+		for column in range(2):
+			var wx := -width * 0.27 + float(column) * width * 0.54
+			var wy := 2.05 + float(floor) * 2.0
+			if wy < height - 0.3:
+				_box(self, Vector3(1.15, 1.05, 0.10), pos + Vector3(wx, wy, -depth * 0.5 - 0.09), Color(0.12, 0.23, 0.27), 0.35)
+				_box(self, Vector3(1.28, 0.10, 0.24), pos + Vector3(wx, wy + 0.58, -depth * 0.5 - 0.12), Color(0.46, 0.37, 0.28))
+	# Small exterior stair/stoop.
+	_box(self, Vector3(1.8, 0.18, 0.75), pos + Vector3(0, 0.09, -depth * 0.5 - 0.38), Color(0.57, 0.48, 0.38))
 
 func _add_palm(pos: Vector3) -> void:
-	var trunk := _box(self, Vector3(0.48, 4.5, 0.48), pos + Vector3(0, 2.25, 0), Color(0.34, 0.23, 0.14))
-	trunk.rotation.z = -0.08
-	for i in range(7):
-		var angle := TAU * float(i) / 7.0
-		var leaf := _box(self, Vector3(0.32, 0.16, 3.0), pos + Vector3(sin(angle) * 1.1, 4.35, cos(angle) * 1.1), Color(0.16, 0.34, 0.19))
-		leaf.rotation.y = angle
-		leaf.rotation.x = -0.18
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.19
+	trunk_mesh.bottom_radius = 0.32
+	trunk_mesh.height = 5.2
+	var trunk := MeshInstance3D.new()
+	trunk.mesh = trunk_mesh
+	trunk.position = pos + Vector3(0, 2.6, 0)
+	trunk.material_override = _material(Color(0.37, 0.25, 0.15))
+	add_child(trunk)
+	for i in range(9):
+		var angle := TAU * float(i) / 9.0
+		var leaf_mesh := BoxMesh.new()
+		leaf_mesh.size = Vector3(0.22, 0.12, 3.6)
+		var leaf := MeshInstance3D.new()
+		leaf.mesh = leaf_mesh
+		leaf.position = pos + Vector3(sin(angle) * 1.25, 5.0, cos(angle) * 1.25)
+		leaf.rotation = Vector3(-0.28, angle, 0.18 * cos(angle))
+		leaf.material_override = _material(Color(0.18, 0.34, 0.17))
+		add_child(leaf)
+
+func _add_lamp(pos: Vector3) -> void:
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.055
+	pole_mesh.bottom_radius = 0.09
+	pole_mesh.height = 5.2
+	var pole := MeshInstance3D.new()
+	pole.mesh = pole_mesh
+	pole.position = pos + Vector3(0, 2.6, 0)
+	pole.material_override = _material(Color(0.19, 0.20, 0.19), 0.55, 0.45)
+	add_child(pole)
+	_box(self, Vector3(1.0, 0.10, 0.12), pos + Vector3(0.42, 5.05, 0), Color(0.19, 0.20, 0.19))
+	_box(self, Vector3(0.42, 0.12, 0.34), pos + Vector3(0.82, 4.98, 0), Color(0.92, 0.78, 0.52), 0.35)
+
+func _build_environment_details() -> void:
+	# Scattered low rocks and dry scrub add scale to the sandy open spaces.
+	for i in range(36):
+		var x := -78.0 + float((i * 29) % 150)
+		var z := -2.0 + float((i * 17) % 92)
+		if abs(x) < 13.0:
+			continue
+		var rock := _box(self, Vector3(0.5 + float(i % 3) * 0.25, 0.25, 0.45), Vector3(x, 0.12, z), Color(0.48, 0.39, 0.29))
+		rock.rotation.y = float(i) * 0.7
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -106,7 +184,7 @@ func _build_hud() -> void:
 	add_child(layer)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(18, 18)
-	panel.custom_minimum_size = Vector2(300, 68)
+	panel.custom_minimum_size = Vector2(320, 76)
 	layer.add_child(panel)
 	var text_box := VBoxContainer.new()
 	panel.add_child(text_box)
