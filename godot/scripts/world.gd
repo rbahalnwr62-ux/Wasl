@@ -213,7 +213,7 @@ func _add_house(pos: Vector3, height: float, seed_x: int, seed_z: int) -> void:
 				_box(self, Vector3(1.28, 0.10, 0.24), pos + Vector3(wx, wy + 0.58, -depth * 0.5 - 0.12), Color(0.46, 0.37, 0.28))
 				if (seed_x + seed_z + floor + column) % 3 == 0:
 					_box(self, Vector3(0.48, 0.28, 0.34), pos + Vector3(wx + 0.82, wy - 0.48, -depth * 0.5 - 0.16), Color(0.78, 0.77, 0.70), 0.72)
-					_box(self, Vector3(0.32, 0.16, 0.035), pos + Vector3(wx + 0.82, wy - 0.48, -depth * 0.35 - 0.20), Color(0.24, 0.27, 0.27), 0.5)
+					_box(self, Vector3(0.32, 0.16, 0.035), pos + Vector3(wx + 0.82, wy - 0.48, -depth * 0.5 - 0.23), Color(0.24, 0.27, 0.27), 0.5)
 				if column == 1 and floor == 0 and (seed_x + seed_z) % 2 == 0:
 					_box(self, Vector3(1.9, 0.12, 0.72), pos + Vector3(wx, wy - 0.67, -depth * 0.5 - 0.38), Color(0.57, 0.49, 0.39))
 					_box(self, Vector3(1.9, 0.09, 0.09), pos + Vector3(wx, wy - 0.18, -depth * 0.5 - 0.70), Color(0.30, 0.28, 0.25), 0.6)
@@ -340,14 +340,61 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 	traffic_cars.append(car)
 
 func _add_street_vendors() -> void:
+	var produce_colors := [
+		Color(0.73, 0.19, 0.12),
+		Color(0.88, 0.58, 0.12),
+		Color(0.34, 0.48, 0.18),
+		Color(0.72, 0.63, 0.36)
+	]
 	for side in [-1.0, 1.0]:
 		for index in range(3):
 			var z := -28.0 + float(index) * 34.0
 			var x := side * 11.2
-			_box(self, Vector3(2.2, 1.45, 1.8), Vector3(x, 0.78, z), Color(0.62, 0.43, 0.27))
-			_box(self, Vector3(2.55, 0.12, 2.15), Vector3(x, 1.58, z), Color(0.72, 0.22, 0.12))
-			_box(self, Vector3(2.35, 0.12, 1.95), Vector3(x, 1.48, z), Color(0.86, 0.75, 0.57))
-			_box(self, Vector3(2.0, 0.08, 0.12), Vector3(x, 1.05, z - 0.96), Color(0.30, 0.22, 0.16))
+			var stall := Node3D.new()
+			stall.position = Vector3(x, 0.0, z)
+			add_child(stall)
+			vendor_stalls.append(stall)
+			_box(stall, Vector3(2.2, 1.45, 1.8), Vector3(0, 0.78, 0), Color(0.48, 0.31, 0.19))
+			_box(stall, Vector3(2.55, 0.12, 2.15), Vector3(0, 1.58, 0), Color(0.72, 0.22, 0.12))
+			_box(stall, Vector3(2.35, 0.12, 1.95), Vector3(0, 1.48, 0), Color(0.86, 0.75, 0.57))
+			_box(stall, Vector3(2.0, 0.08, 0.12), Vector3(0, 1.05, -0.96), Color(0.30, 0.22, 0.16))
+			for post_x in [-1.05, 1.05]:
+				_box(stall, Vector3(0.10, 1.55, 0.10), Vector3(post_x, 0.86, 0.78), Color(0.30, 0.22, 0.15))
+			for produce_index in range(4):
+				var produce_color: Color = produce_colors[(produce_index + index) % produce_colors.size()]
+				var produce := _box(stall, Vector3(0.40, 0.24, 0.34), Vector3(-0.70 + float(produce_index) * 0.46, 1.68, -0.34), produce_color, 0.84)
+				produce.rotation.y = float(produce_index) * 0.18
+			_add_stall_keeper(stall, index)
+
+func _add_stall_keeper(stall: Node3D, variant: int) -> void:
+	var keeper := Node3D.new()
+	keeper.position = Vector3(0.0, 0.0, 0.58)
+	stall.add_child(keeper)
+	var robe_mesh := CapsuleMesh.new()
+	robe_mesh.radius = 0.25
+	robe_mesh.height = 1.18
+	var robe := MeshInstance3D.new()
+	robe.mesh = robe_mesh
+	robe.position = Vector3(0.0, 1.12, 0.0)
+	var robe_colors := [Color(0.72, 0.68, 0.57), Color(0.39, 0.43, 0.39), Color(0.70, 0.60, 0.47)]
+	robe.material_override = _material(robe_colors[variant % robe_colors.size()], 0.94)
+	keeper.add_child(robe)
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.18
+	head_mesh.height = 0.36
+	var head := MeshInstance3D.new()
+	head.mesh = head_mesh
+	head.position = Vector3(0.0, 1.84, 0.0)
+	head.material_override = _material(Color(0.39, 0.25, 0.17))
+	keeper.add_child(head)
+	var cap_mesh := SphereMesh.new()
+	cap_mesh.radius = 0.19
+	cap_mesh.height = 0.10
+	var cap := MeshInstance3D.new()
+	cap.mesh = cap_mesh
+	cap.position = Vector3(0.0, 2.0, 0.0)
+	cap.material_override = _material(Color(0.87, 0.83, 0.72))
+	keeper.add_child(cap)
 
 func _add_pedestrian(pos: Vector3, clothing: Color, speed: float, phase: float) -> void:
 	var person := Node3D.new()
@@ -473,5 +520,15 @@ func _add_touch_controls(layer: CanvasLayer) -> void:
 	action.pressed.connect(_interact)
 
 func _interact() -> void:
-	coins += 10
-	mission_label.text = "أحسنت! استكشاف جديد • النقاط: %d" % coins
+	var nearest_distance := INF
+	var nearest_stall: Node3D
+	for stall in vendor_stalls:
+		var distance := player.global_position.distance_to(stall.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_stall = stall
+	if nearest_stall != null and nearest_distance <= 4.8:
+		coins += 5
+		mission_label.text = "تفاعلت مع بائع محلي • الرصيد: %d" % coins
+	else:
+		mission_label.text = "اقترب من أحد الأكشاك ثم اضغط تفاعل"
