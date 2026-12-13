@@ -9,6 +9,7 @@ var body_visual: Node3D
 var animated_limbs: Array[MeshInstance3D] = []
 var limb_phase_offsets: Array[float] = []
 var walk_phase := 0.0
+var driving_vehicle: Node3D
 
 func _ready() -> void:
 	_build_body()
@@ -93,6 +94,11 @@ func _build_body() -> void:
 	add_child(shape)
 
 func _physics_process(delta: float) -> void:
+	if driving_vehicle != null:
+		velocity = Vector3.ZERO
+		body_visual.visible = false
+		return
+	body_visual.visible = true
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	input_vector += touch_direction
 	input_vector = input_vector.limit_length(1.0)
@@ -122,3 +128,21 @@ func _physics_process(delta: float) -> void:
 
 func set_touch_direction(value: Vector2) -> void:
 	touch_direction = value.limit_length(1.0)
+
+func enter_vehicle(vehicle: Node3D) -> void:
+	driving_vehicle = vehicle
+	body_visual.visible = false
+	velocity = Vector3.ZERO
+
+func exit_vehicle(exit_position: Vector3) -> void:
+	driving_vehicle = null
+	global_position = exit_position
+	body_visual.visible = true
+	velocity = Vector3.ZERO
+
+func get_drive_input() -> Vector2:
+	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	return (input_vector + touch_direction).limit_length(1.0)
+
+func is_driving() -> bool:
+	return driving_vehicle != null
