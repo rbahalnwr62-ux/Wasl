@@ -1,7 +1,6 @@
 extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
-const VEHICLE_SCENE: PackedScene = preload("res://assets/models/sudan_sedan.gltf")
 const SAND_SHADER = preload("res://shaders/sand.gdshader")
 const WATER_SHADER = preload("res://shaders/water.gdshader")
 const ASPHALT_SHADER = preload("res://shaders/asphalt.gdshader")
@@ -94,9 +93,9 @@ func _ready() -> void:
 func _update_player_vehicle(delta: float) -> void:
 	if active_vehicle == null:
 		return
-	var drive_input := player.get_drive_input()
-	var throttle := -drive_input.y
-	var steering := drive_input.x
+	var drive_input: Vector2 = player.get_drive_input()
+	var throttle: float = -drive_input.y
+	var steering: float = drive_input.x
 	vehicle_drive_speed = move_toward(vehicle_drive_speed, throttle * 13.0, 7.0 * delta)
 	if absf(vehicle_drive_speed) > 0.05:
 		active_vehicle.rotation.y += steering * delta * 1.15 * signf(vehicle_drive_speed)
@@ -447,7 +446,7 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 	car.set_meta("speed", speed)
 	add_child(car)
 
-	var vehicle_model := VEHICLE_SCENE.instantiate() as Node3D
+	var vehicle_model := _create_vehicle_model()
 	vehicle_model.name = "SudanSedanModel"
 	car.add_child(vehicle_model)
 
@@ -465,6 +464,62 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 
 	traffic_cars.append(car)
 
+
+func _create_vehicle_model() -> Node3D:
+	var model := Node3D.new()
+	model.name = "SudanSedanModel"
+	_add_vehicle_part(model, "Body_Shell", Vector3(1.82, 0.58, 3.88), Vector3(0, 0.60, 0), Color(0.80, 0.72, 0.56))
+	_add_vehicle_part(model, "Hood", Vector3(1.72, 0.18, 1.05), Vector3(0, 0.90, -1.36), Color(0.80, 0.72, 0.56))
+	_add_vehicle_part(model, "Trunk", Vector3(1.72, 0.16, 0.72), Vector3(0, 0.91, 1.48), Color(0.80, 0.72, 0.56))
+	_add_vehicle_part(model, "Cabin_Frame", Vector3(1.28, 0.72, 1.48), Vector3(0, 1.22, -0.08), Color(0.12, 0.23, 0.27), 0.24)
+	_add_vehicle_part(model, "Roof", Vector3(1.24, 0.10, 1.32), Vector3(0, 1.62, -0.08), Color(0.80, 0.72, 0.56))
+	for side: float in [-1.0, 1.0]:
+		_add_vehicle_part(model, "Window_Pillar", Vector3(0.07, 0.72, 0.08), Vector3(side * 0.66, 1.20, -0.08), Color(0.72, 0.67, 0.55))
+		_add_vehicle_part(model, "Side_Window", Vector3(0.035, 0.42, 0.68), Vector3(side * 0.81, 1.22, -0.45), Color(0.10, 0.22, 0.27), 0.22)
+		_add_vehicle_part(model, "Side_Window", Vector3(0.035, 0.42, 0.58), Vector3(side * 0.81, 1.22, 0.32), Color(0.10, 0.22, 0.27), 0.22)
+		_add_vehicle_part(model, "Mirror", Vector3(0.16, 0.12, 0.24), Vector3(side * 0.94, 1.16, -0.78), Color(0.18, 0.20, 0.20), 0.35)
+		_add_vehicle_part(model, "Door_Handle", Vector3(0.05, 0.06, 0.18), Vector3(side * 0.93, 0.83, 0.05), Color(0.72, 0.72, 0.68), 0.3)
+	_add_vehicle_part(model, "Front_Bumper", Vector3(1.80, 0.15, 0.18), Vector3(0, 0.38, -1.99), Color(0.62, 0.64, 0.62), 0.35)
+	_add_vehicle_part(model, "Rear_Bumper", Vector3(1.80, 0.15, 0.18), Vector3(0, 0.38, 1.99), Color(0.62, 0.64, 0.62), 0.35)
+	_add_vehicle_part(model, "Front_Grille", Vector3(0.72, 0.20, 0.05), Vector3(0, 0.66, -2.02), Color(0.12, 0.14, 0.14), 0.45)
+	for side: float in [-1.0, 1.0]:
+		_add_vehicle_part(model, "Headlamp", Vector3(0.34, 0.18, 0.07), Vector3(side * 0.60, 0.74, -2.01), Color(1.0, 0.88, 0.62), 0.22)
+		_add_vehicle_part(model, "TailLamp", Vector3(0.32, 0.18, 0.07), Vector3(side * 0.60, 0.74, 2.01), Color(0.62, 0.08, 0.06), 0.24)
+	for wheel_data in [
+		["Wheel_Front_Left", Vector3(-0.92, 0.36, -1.24)],
+		["Wheel_Front_Right", Vector3(0.92, 0.36, -1.24)],
+		["Wheel_Rear_Left", Vector3(-0.92, 0.36, 1.25)],
+		["Wheel_Rear_Right", Vector3(0.92, 0.36, 1.25)]
+	]:
+		var wheel := Node3D.new()
+		wheel.name = wheel_data[0]
+		wheel.position = wheel_data[1]
+		model.add_child(wheel)
+		var tyre := MeshInstance3D.new()
+		var tyre_mesh := CylinderMesh.new()
+		tyre_mesh.top_radius = 0.345
+		tyre_mesh.bottom_radius = 0.345
+		tyre_mesh.height = 0.23
+		tyre_mesh.radial_segments = 24
+		tyre.mesh = tyre_mesh
+		tyre.rotation.z = PI / 2.0
+		tyre.material_override = _material(Color(0.07, 0.075, 0.07), 0.95)
+		wheel.add_child(tyre)
+		var hub := MeshInstance3D.new()
+		var hub_mesh := CylinderMesh.new()
+		hub_mesh.top_radius = 0.14
+		hub_mesh.bottom_radius = 0.14
+		hub_mesh.height = 0.245
+		hub.mesh = hub_mesh
+		hub.rotation.z = PI / 2.0
+		hub.material_override = _material(Color(0.62, 0.65, 0.64), 0.28, 0.75)
+		wheel.add_child(hub)
+	return model
+
+func _add_vehicle_part(parent: Node3D, part_name: String, size: Vector3, pos: Vector3, color: Color, roughness: float = 0.82) -> void:
+	var part := _box(parent, size, pos, color, roughness)
+	part.name = part_name
+
 func _add_street_vendors() -> void:
 	var produce_colors := [
 		Color(0.73, 0.19, 0.12),
@@ -472,10 +527,10 @@ func _add_street_vendors() -> void:
 		Color(0.34, 0.48, 0.18),
 		Color(0.72, 0.63, 0.36)
 	]
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		for index in range(3):
-			var z := -28.0 + float(index) * 34.0
-			var x := side * 11.2
+			var z: float = -28.0 + float(index) * 34.0
+			var x: float = side * 11.2
 			var stall := Node3D.new()
 			stall.position = Vector3(x, 0.0, z)
 			add_child(stall)
