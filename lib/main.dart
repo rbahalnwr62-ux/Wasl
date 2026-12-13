@@ -44,7 +44,7 @@ class _GameScreenState extends State<GameScreen> {
     setState(() {
       final speed = mode == 'drive' ? .035 : .018;
       final next = player + Offset(dx * speed, dy * speed);
-      player = Offset(next.dx.clamp(.06, .94), next.dy.clamp(.12, .92));
+      player = Offset(next.dx.clamp(.06, .94).toDouble(), next.dy.clamp(.12, .92).toDouble());
       if ((player - const Offset(.50, .34)).distance < .10) {
         mission = 'وصلت إلى ضفاف النيل — أحسنت!';
         coins += 10;
