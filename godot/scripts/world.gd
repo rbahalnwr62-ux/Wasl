@@ -5,14 +5,42 @@ var player: CharacterBody3D
 var mission_label: Label
 var coins := 120
 var traffic_cars: Array[Node3D] = []
+var pedestrians: Array[Node3D] = []
+var palm_fronds: Array[MeshInstance3D] = []
+var material_cache: Dictionary = {}
+var box_mesh_cache: Dictionary = {}
+var world_clock := 0.0
 
 func _process(delta: float) -> void:
+	world_clock += delta
 	for car in traffic_cars:
-		car.position.z += float(car.get_meta("speed")) * delta
+		var speed := float(car.get_meta("speed"))
+		car.position.z += speed * delta
+		for part in car.get_children():
+			if part.has_meta("is_wheel"):
+				part.rotate_x(delta * speed / 0.34)
 		if car.position.z > 104.0:
 			car.position.z = -64.0
 		elif car.position.z < -64.0:
 			car.position.z = 104.0
+
+	for pedestrian in pedestrians:
+		var pedestrian_speed := float(pedestrian.get_meta("speed"))
+		pedestrian.position.z += pedestrian_speed * delta
+		if pedestrian.position.z > 100.0:
+			pedestrian.position.z = -58.0
+		elif pedestrian.position.z < -58.0:
+			pedestrian.position.z = 100.0
+		var phase := float(pedestrian.get_meta("phase")) + delta * 7.5
+		pedestrian.set_meta("phase", phase)
+		pedestrian.position.y = absf(sin(phase * 2.0)) * 0.025
+		for limb in pedestrian.get_children():
+			if limb.has_meta("swing_offset"):
+				limb.rotation.x = sin(phase + float(limb.get_meta("swing_offset"))) * 0.30
+
+	for frond in palm_fronds:
+		var phase := float(frond.get_meta("wind_phase"))
+		frond.rotation.z = float(frond.get_meta("base_roll")) + sin(world_clock * 1.15 + phase) * 0.035
 
 func _ready() -> void:
 	_build_environment()
@@ -21,15 +49,25 @@ func _ready() -> void:
 	_build_hud()
 
 func _material(color: Color, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = roughness
-	m.metallic = metallic
-	return m
+	var key := "%s|%.3f|%.3f" % [color.to_html(true), roughness, metallic]
+	if material_cache.has(key):
+		return material_cache[key] as StandardMaterial3D
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic
+	material_cache[key] = material
+	return material
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, roughness := 0.9) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+	var key := "%s|%s|%s" % [str(size.x), str(size.y), str(size.z)]
+	var mesh: BoxMesh
+	if box_mesh_cache.has(key):
+		mesh = box_mesh_cache[key] as BoxMesh
+	else:
+		mesh = BoxMesh.new()
+		mesh.size = size
+		box_mesh_cache[key] = mesh
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = pos
@@ -118,6 +156,7 @@ func _build_environment() -> void:
 	_add_vehicle(Vector3(3.2, 0.12, 18), Color(0.78, 0.72, 0.54), -4.4)
 	_add_vehicle(Vector3(-3.2, 0.12, 70), Color(0.16, 0.27, 0.34), 4.8)
 	_add_street_vendors()
+	_add_pedestrians()
 
 func _add_house(pos: Vector3, height: float, seed_x: int, seed_z: int) -> void:
 	var width := 8.0 + float((seed_x + seed_z) % 3) * 1.0
@@ -159,8 +198,11 @@ func _add_palm(pos: Vector3) -> void:
 		leaf.mesh = leaf_mesh
 		leaf.position = pos + Vector3(sin(angle) * 1.25, 5.0, cos(angle) * 1.25)
 		leaf.rotation = Vector3(-0.28, angle, 0.18 * cos(angle))
+		leaf.set_meta("base_roll", leaf.rotation.z)
+		leaf.set_meta("wind_phase", angle)
 		leaf.material_override = _material(Color(0.18, 0.34, 0.17))
 		add_child(leaf)
+		palm_fronds.append(leaf)
 
 func _add_lamp(pos: Vector3) -> void:
 	var pole_mesh := CylinderMesh.new()
@@ -201,6 +243,7 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 			wheel.rotation.z = PI * 0.5
 			wheel.position = Vector3(side * 0.94, 0.37, axle_z)
 			wheel.material_override = _material(Color(0.075, 0.075, 0.07), 0.95)
+			wheel.set_meta("is_wheel", true)
 			car.add_child(wheel)
 	traffic_cars.append(car)
 
@@ -213,6 +256,62 @@ func _add_street_vendors() -> void:
 			_box(self, Vector3(2.55, 0.12, 2.15), Vector3(x, 1.58, z), Color(0.72, 0.22, 0.12))
 			_box(self, Vector3(2.35, 0.12, 1.95), Vector3(x, 1.48, z), Color(0.86, 0.75, 0.57))
 			_box(self, Vector3(2.0, 0.08, 0.12), Vector3(x, 1.05, z - 0.96), Color(0.30, 0.22, 0.16))
+
+func _add_pedestrian(pos: Vector3, clothing: Color, speed: float, phase: float) -> void:
+	var person := Node3D.new()
+	person.position = pos
+	person.rotation.y = PI if speed < 0.0 else 0.0
+	person.set_meta("speed", speed)
+	person.set_meta("phase", phase)
+	add_child(person)
+
+	var robe_mesh := CapsuleMesh.new()
+	robe_mesh.radius = 0.29
+	robe_mesh.height = 1.38
+	var robe := MeshInstance3D.new()
+	robe.mesh = robe_mesh
+	robe.position = Vector3(0, 1.02, 0)
+	robe.material_override = _material(clothing, 0.94)
+	person.add_child(robe)
+
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.19
+	head_mesh.height = 0.38
+	var head := MeshInstance3D.new()
+	head.mesh = head_mesh
+	head.position = Vector3(0, 1.84, 0)
+	head.material_override = _material(Color(0.39, 0.25, 0.17))
+	person.add_child(head)
+
+	var cap_mesh := SphereMesh.new()
+	cap_mesh.radius = 0.205
+	cap_mesh.height = 0.14
+	var cap := MeshInstance3D.new()
+	cap.mesh = cap_mesh
+	cap.position = Vector3(0, 2.00, 0)
+	cap.material_override = _material(Color(0.83, 0.79, 0.67))
+	person.add_child(cap)
+
+	for side in [-1.0, 1.0]:
+		_add_npc_limb(person, 0.085, 0.66, Vector3(side * 0.34, 1.10, 0), clothing, 0.0 if side < 0.0 else PI)
+		_add_npc_limb(person, 0.105, 0.78, Vector3(side * 0.14, 0.39, 0), Color(0.24, 0.25, 0.24), PI if side < 0.0 else 0.0)
+
+func _add_npc_limb(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, phase_offset: float) -> void:
+	var capsule := CapsuleMesh.new()
+	capsule.radius = radius
+	capsule.height = height
+	var limb := MeshInstance3D.new()
+	limb.mesh = capsule
+	limb.position = pos
+	limb.material_override = _material(color, 0.92)
+	limb.set_meta("swing_offset", phase_offset)
+	parent.add_child(limb)
+
+func _add_pedestrians() -> void:
+	_add_pedestrian(Vector3(-9.6, 0, -24), Color(0.70, 0.65, 0.54), 0.72, 0.0)
+	_add_pedestrian(Vector3(9.6, 0, 6), Color(0.31, 0.39, 0.36), -0.66, 1.1)
+	_add_pedestrian(Vector3(-9.6, 0, 42), Color(0.76, 0.73, 0.64), -0.70, 2.2)
+	_add_pedestrian(Vector3(9.6, 0, 76), Color(0.53, 0.36, 0.25), 0.68, 0.6)
 
 func _build_environment_details() -> void:
 	# Scattered low rocks and dry scrub add scale to the sandy open spaces.
