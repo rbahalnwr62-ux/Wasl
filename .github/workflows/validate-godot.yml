@@ -1,0 +1,30 @@
+name: Validate Godot 3D Project
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/validate-godot.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/validate-godot.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Parse scripts and run main scene
+    runs-on: ubuntu-24.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Import project and validate resources
+        run: godot --headless --editor --path godot --quit
+
+      - name: Launch main scene headlessly
+        run: godot --headless --path godot --quit-after 4
