@@ -1,6 +1,7 @@
 extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
+const VEHICLE_SCENE: PackedScene = preload("res://assets/models/sudan_sedan.gltf")
 const SAND_SHADER = preload("res://shaders/sand.gdshader")
 const WATER_SHADER = preload("res://shaders/water.gdshader")
 const ASPHALT_SHADER = preload("res://shaders/asphalt.gdshader")
@@ -27,9 +28,8 @@ func _process(delta: float) -> void:
 	for car in traffic_cars:
 		var speed := float(car.get_meta("speed"))
 		car.position.z += speed * delta
-		for part in car.get_children():
-			if part is Node3D and part.has_meta("is_wheel"):
-				(part as Node3D).rotate_x(delta * speed / 0.34)
+		for wheel in car.find_children("Wheel_*", "Node3D", true, false):
+			(wheel as Node3D).rotate_x(delta * speed / 0.345)
 		if car.position.z > 104.0:
 			car.position.z = -64.0
 		elif car.position.z < -64.0:
@@ -349,48 +349,23 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 	car.rotation.y = 0.0 if speed < 0.0 else PI
 	car.set_meta("speed", speed)
 	add_child(car)
-	_box(car, Vector3(1.85, 0.62, 3.65), Vector3(0, 0.62, 0), paint, 0.42)
-	_box(car, Vector3(1.58, 0.78, 1.92), Vector3(0, 1.24, -0.18), Color(0.12, 0.19, 0.22), 0.28)
-	_box(car, Vector3(1.42, 0.08, 1.72), Vector3(0, 1.66, -0.18), paint, 0.38)
-	# Glazing panels, rubber seals and metal door trim make the cabin read as a vehicle.
-	var glass_color := Color(0.045, 0.13, 0.16)
-	_box(car, Vector3(1.34, 0.46, 0.055), Vector3(0, 1.35, -1.16), Color(0.08, 0.19, 0.22), 0.18)
-	_box(car, Vector3(1.30, 0.42, 0.055), Vector3(0, 1.35, 0.80), glass_color, 0.20)
-	for side in [-1.0, 1.0]:
-		_box(car, Vector3(0.055, 0.43, 0.62), Vector3(side * 0.80, 1.34, -0.63), glass_color, 0.18)
-		_box(car, Vector3(0.055, 0.43, 0.62), Vector3(side * 0.80, 1.34, 0.21), glass_color, 0.18)
-		_box(car, Vector3(0.07, 0.42, 0.08), Vector3(side * 0.81, 1.34, -0.20), Color(0.19, 0.21, 0.20), 0.52)
-		_box(car, Vector3(0.08, 0.07, 0.22), Vector3(side * 0.88, 1.12, -0.72), Color(0.12, 0.13, 0.13), 0.48)
-		_box(car, Vector3(0.07, 0.06, 0.30), Vector3(side * 0.86, 0.76, -0.15), Color(0.56, 0.55, 0.49), 0.44)
-	_box(car, Vector3(1.78, 0.16, 0.16), Vector3(0, 0.43, -1.82), Color(0.19, 0.20, 0.20), 0.5)
-	_box(car, Vector3(1.78, 0.16, 0.16), Vector3(0, 0.43, 1.82), Color(0.19, 0.20, 0.20), 0.5)
-	for side in [-1.0, 1.0]:
-		_box(car, Vector3(0.10, 0.20, 0.12), Vector3(side * 0.88, 1.05, -0.55), paint)
-		_box(car, Vector3(0.34, 0.18, 0.10), Vector3(side * 0.57, 0.78, -1.83), Color(0.96, 0.83, 0.58), 0.3)
-		_box(car, Vector3(0.34, 0.18, 0.10), Vector3(side * 0.57, 0.78, 1.83), Color(0.62, 0.08, 0.06), 0.35)
-		for axle_z in [-1.15, 1.15]:
-			var wheel_mesh := CylinderMesh.new()
-			wheel_mesh.top_radius = 0.34
-			wheel_mesh.bottom_radius = 0.34
-			wheel_mesh.height = 0.22
-			var wheel := MeshInstance3D.new()
-			wheel.mesh = wheel_mesh
-			wheel.rotation.z = PI * 0.5
-			wheel.position = Vector3(side * 0.94, 0.37, axle_z)
-			wheel.material_override = _material(Color(0.075, 0.075, 0.07), 0.95)
-			wheel.set_meta("is_wheel", true)
-			car.add_child(wheel)
-			var hub_mesh := CylinderMesh.new()
-			hub_mesh.top_radius = 0.135
-			hub_mesh.bottom_radius = 0.135
-			hub_mesh.height = 0.24
-			hub_mesh.radial_segments = 16
-			var hub := MeshInstance3D.new()
-			hub.mesh = hub_mesh
-			hub.rotation.z = PI * 0.5
-			hub.position = Vector3(side * 1.075, 0.37, axle_z)
-			hub.material_override = _material(Color(0.38, 0.40, 0.39), 0.38, 0.72)
-			car.add_child(hub)
+
+	var vehicle_model := VEHICLE_SCENE.instantiate() as Node3D
+	vehicle_model.name = "SudanSedanModel"
+	car.add_child(vehicle_model)
+
+	# Give each traffic instance a different paint color without changing shared imported resources.
+	var painted_parts := ["Body_Shell", "Hood", "Trunk", "Roof", "Cabin_Frame", "Left_Window_Pillar", "Right_Window_Pillar"]
+	for part_name in painted_parts:
+		var paint_part := vehicle_model.find_child(part_name, true, false) as MeshInstance3D
+		if paint_part == null:
+			continue
+		var source_material := paint_part.get_active_material(0)
+		if source_material is StandardMaterial3D:
+			var instance_material := (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+			instance_material.albedo_color = paint
+			paint_part.material_override = instance_material
+
 	traffic_cars.append(car)
 
 func _add_street_vendors() -> void:
