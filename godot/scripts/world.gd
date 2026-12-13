@@ -1,6 +1,10 @@
 extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
+const SAND_SHADER = preload("res://shaders/sand.gdshader")
+const WATER_SHADER = preload("res://shaders/water.gdshader")
+const ASPHALT_SHADER = preload("res://shaders/asphalt.gdshader")
+const PLASTER_SHADER = preload("res://shaders/plaster.gdshader")
 var player: CharacterBody3D
 var mission_label: Label
 var coins := 120
@@ -9,6 +13,7 @@ var pedestrians: Array[Node3D] = []
 var palm_fronds: Array[MeshInstance3D] = []
 var material_cache: Dictionary = {}
 var box_mesh_cache: Dictionary = {}
+var plaster_material_cache: Dictionary = {}
 var world_clock := 0.0
 
 func _process(delta: float) -> void:
@@ -87,6 +92,20 @@ func _solid_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> St
 	parent.add_child(body)
 	return body
 
+func _make_shader_material(shader: Shader) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+func _plaster_material(color: Color) -> ShaderMaterial:
+	var key := color.to_html(true)
+	if plaster_material_cache.has(key):
+		return plaster_material_cache[key] as ShaderMaterial
+	var material := _make_shader_material(PLASTER_SHADER)
+	material.set_shader_parameter("base_color", color)
+	plaster_material_cache[key] = material
+	return material
+
 func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
@@ -119,14 +138,26 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 110.0
 	add_child(sun)
 
-	_solid_box(self, Vector3(220, 1, 220), Vector3(0, -0.55, 0), Color(0.63, 0.46, 0.29))
-	# Nile water with a softer blue-green surface and sandy banks.
-	var water := _box(self, Vector3(220, 0.16, 25), Vector3(0, 0.02, -37), Color(0.045, 0.30, 0.39), 0.22)
-	water.material_override = _material(Color(0.045, 0.30, 0.39), 0.2, 0.28)
+	var sand_body := _solid_box(self, Vector3(220, 1, 220), Vector3(0, -0.55, 0), Color(0.63, 0.46, 0.29))
+	var sand_visual := sand_body.get_child(0) as MeshInstance3D
+	sand_visual.material_override = _make_shader_material(SAND_SHADER)
+
+	# Animated river surface: a subdivided PlaneMesh lets the shader form gentle waves.
+	var river_mesh := PlaneMesh.new()
+	river_mesh.size = Vector2(220.0, 25.0)
+	river_mesh.subdivide_width = 64
+	river_mesh.subdivide_depth = 10
+	var water := MeshInstance3D.new()
+	water.mesh = river_mesh
+	water.position = Vector3(0, 0.075, -37.0)
+	water.material_override = _make_shader_material(WATER_SHADER)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
 	_box(self, Vector3(220, 0.24, 3.4), Vector3(0, 0.0, -22.8), Color(0.82, 0.67, 0.46))
 	_box(self, Vector3(220, 0.24, 3.4), Vector3(0, 0.0, -51.2), Color(0.82, 0.67, 0.46))
 	# Asphalt road, shoulders, pavements and lane markings.
-	_box(self, Vector3(13, 0.16, 170), Vector3(0, 0.02, 18), Color(0.15, 0.16, 0.16))
+	var asphalt := _box(self, Vector3(13, 0.16, 170), Vector3(0, 0.02, 18), Color(0.15, 0.16, 0.16))
+	asphalt.material_override = _make_shader_material(ASPHALT_SHADER)
 	_box(self, Vector3(1.2, 0.18, 170), Vector3(-7.1, 0.03, 18), Color(0.70, 0.61, 0.46))
 	_box(self, Vector3(1.2, 0.18, 170), Vector3(7.1, 0.03, 18), Color(0.70, 0.61, 0.46))
 	for z in range(-60, 100, 10):
@@ -163,7 +194,9 @@ func _add_house(pos: Vector3, height: float, seed_x: int, seed_z: int) -> void:
 	var depth := 7.2 + float(seed_z % 2) * 1.0
 	var wall_colors := [Color(0.76, 0.63, 0.47), Color(0.69, 0.55, 0.40), Color(0.83, 0.72, 0.57)]
 	var wall_color: Color = wall_colors[(seed_x + seed_z) % wall_colors.size()]
-	_solid_box(self, Vector3(width, height, depth), pos + Vector3(0, height * 0.5, 0), wall_color)
+	var building_body := _solid_box(self, Vector3(width, height, depth), pos + Vector3(0, height * 0.5, 0), wall_color)
+	var building_visual := building_body.get_child(0) as MeshInstance3D
+	building_visual.material_override = _plaster_material(wall_color)
 	_box(self, Vector3(width + 0.35, 0.28, depth + 0.35), pos + Vector3(0, height + 0.12, 0), Color(0.42, 0.32, 0.24))
 	# Raised roof edge gives the flat-roofed Khartoum buildings a recognizable silhouette.
 	_box(self, Vector3(width + 0.15, 0.48, 0.22), pos + Vector3(0, height + 0.48, -depth * 0.5), Color(0.60, 0.48, 0.36))
