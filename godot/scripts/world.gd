@@ -456,9 +456,10 @@ func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 		var paint_part := vehicle_model.find_child(part_name, true, false) as MeshInstance3D
 		if paint_part == null:
 			continue
-		var source_material := paint_part.get_active_material(0)
-		if source_material is StandardMaterial3D:
-			var instance_material := (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+		# Use the explicit override; querying mesh surfaces is unsupported by the headless dummy renderer.
+		var source_material := paint_part.material_override as StandardMaterial3D
+		if source_material != null:
+			var instance_material := source_material.duplicate() as StandardMaterial3D
 			instance_material.albedo_color = paint
 			paint_part.material_override = instance_material
 
