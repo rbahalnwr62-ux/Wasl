@@ -221,7 +221,7 @@ func _add_lamp(pos: Vector3) -> void:
 func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
 	var car := Node3D.new()
 	car.position = pos
-	car.rotation.y = PI if speed < 0.0 else 0.0
+	car.rotation.y = 0.0 if speed < 0.0 else PI
 	car.set_meta("speed", speed)
 	add_child(car)
 	_box(car, Vector3(1.85, 0.62, 3.65), Vector3(0, 0.62, 0), paint, 0.42)
@@ -260,7 +260,7 @@ func _add_street_vendors() -> void:
 func _add_pedestrian(pos: Vector3, clothing: Color, speed: float, phase: float) -> void:
 	var person := Node3D.new()
 	person.position = pos
-	person.rotation.y = PI if speed < 0.0 else 0.0
+	person.rotation.y = 0.0 if speed < 0.0 else PI
 	person.set_meta("speed", speed)
 	person.set_meta("phase", phase)
 	add_child(person)
