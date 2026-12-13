@@ -17,8 +17,8 @@ func _process(delta: float) -> void:
 		var speed := float(car.get_meta("speed"))
 		car.position.z += speed * delta
 		for part in car.get_children():
-			if part.has_meta("is_wheel"):
-				part.rotate_x(delta * speed / 0.34)
+			if part is Node3D and part.has_meta("is_wheel"):
+				(part as Node3D).rotate_x(delta * speed / 0.34)
 		if car.position.z > 104.0:
 			car.position.z = -64.0
 		elif car.position.z < -64.0:
@@ -35,8 +35,8 @@ func _process(delta: float) -> void:
 		pedestrian.set_meta("phase", phase)
 		pedestrian.position.y = absf(sin(phase * 2.0)) * 0.025
 		for limb in pedestrian.get_children():
-			if limb.has_meta("swing_offset"):
-				limb.rotation.x = sin(phase + float(limb.get_meta("swing_offset"))) * 0.30
+			if limb is Node3D and limb.has_meta("swing_offset"):
+				(limb as Node3D).rotation.x = sin(phase + float(limb.get_meta("swing_offset"))) * 0.30
 
 	for frond in palm_fronds:
 		var phase := float(frond.get_meta("wind_phase"))
