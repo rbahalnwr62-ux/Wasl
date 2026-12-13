@@ -4,6 +4,15 @@ const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 var player: CharacterBody3D
 var mission_label: Label
 var coins := 120
+var traffic_cars: Array[Node3D] = []
+
+func _process(delta: float) -> void:
+	for car in traffic_cars:
+		car.position.z += float(car.get_meta("speed")) * delta
+		if car.position.z > 104.0:
+			car.position.z = -64.0
+		elif car.position.z < -64.0:
+			car.position.z = 104.0
 
 func _ready() -> void:
 	_build_environment()
@@ -105,6 +114,10 @@ func _build_environment() -> void:
 	for z in range(-48, 92, 24):
 		_add_lamp(Vector3(-8.5, 0, float(z)))
 		_add_lamp(Vector3(8.5, 0, float(z)))
+	_add_vehicle(Vector3(-3.2, 0.12, -36), Color(0.72, 0.18, 0.12), 5.2)
+	_add_vehicle(Vector3(3.2, 0.12, 18), Color(0.78, 0.72, 0.54), -4.4)
+	_add_vehicle(Vector3(-3.2, 0.12, 70), Color(0.16, 0.27, 0.34), 4.8)
+	_add_street_vendors()
 
 func _add_house(pos: Vector3, height: float, seed_x: int, seed_z: int) -> void:
 	var width := 8.0 + float((seed_x + seed_z) % 3) * 1.0
@@ -161,6 +174,45 @@ func _add_lamp(pos: Vector3) -> void:
 	add_child(pole)
 	_box(self, Vector3(1.0, 0.10, 0.12), pos + Vector3(0.42, 5.05, 0), Color(0.19, 0.20, 0.19))
 	_box(self, Vector3(0.42, 0.12, 0.34), pos + Vector3(0.82, 4.98, 0), Color(0.92, 0.78, 0.52), 0.35)
+
+
+func _add_vehicle(pos: Vector3, paint: Color, speed: float) -> void:
+	var car := Node3D.new()
+	car.position = pos
+	car.rotation.y = PI if speed < 0.0 else 0.0
+	car.set_meta("speed", speed)
+	add_child(car)
+	_box(car, Vector3(1.85, 0.62, 3.65), Vector3(0, 0.62, 0), paint, 0.42)
+	_box(car, Vector3(1.58, 0.78, 1.92), Vector3(0, 1.24, -0.18), Color(0.12, 0.19, 0.22), 0.28)
+	_box(car, Vector3(1.42, 0.08, 1.72), Vector3(0, 1.66, -0.18), paint, 0.38)
+	_box(car, Vector3(1.78, 0.16, 0.16), Vector3(0, 0.43, -1.82), Color(0.19, 0.20, 0.20), 0.5)
+	_box(car, Vector3(1.78, 0.16, 0.16), Vector3(0, 0.43, 1.82), Color(0.19, 0.20, 0.20), 0.5)
+	for side in [-1.0, 1.0]:
+		_box(car, Vector3(0.10, 0.20, 0.12), Vector3(side * 0.88, 1.05, -0.55), paint)
+		_box(car, Vector3(0.34, 0.18, 0.10), Vector3(side * 0.57, 0.78, -1.83), Color(0.96, 0.83, 0.58), 0.3)
+		_box(car, Vector3(0.34, 0.18, 0.10), Vector3(side * 0.57, 0.78, 1.83), Color(0.62, 0.08, 0.06), 0.35)
+		for axle_z in [-1.15, 1.15]:
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.34
+			wheel_mesh.bottom_radius = 0.34
+			wheel_mesh.height = 0.22
+			var wheel := MeshInstance3D.new()
+			wheel.mesh = wheel_mesh
+			wheel.rotation.z = PI * 0.5
+			wheel.position = Vector3(side * 0.94, 0.37, axle_z)
+			wheel.material_override = _material(Color(0.075, 0.075, 0.07), 0.95)
+			car.add_child(wheel)
+	traffic_cars.append(car)
+
+func _add_street_vendors() -> void:
+	for side in [-1.0, 1.0]:
+		for index in range(3):
+			var z := -28.0 + float(index) * 34.0
+			var x := side * 11.2
+			_box(self, Vector3(2.2, 1.45, 1.8), Vector3(x, 0.78, z), Color(0.62, 0.43, 0.27))
+			_box(self, Vector3(2.55, 0.12, 2.15), Vector3(x, 1.58, z), Color(0.72, 0.22, 0.12))
+			_box(self, Vector3(2.35, 0.12, 1.95), Vector3(x, 1.48, z), Color(0.86, 0.75, 0.57))
+			_box(self, Vector3(2.0, 0.08, 0.12), Vector3(x, 1.05, z - 0.96), Color(0.30, 0.22, 0.16))
 
 func _build_environment_details() -> void:
 	# Scattered low rocks and dry scrub add scale to the sandy open spaces.
