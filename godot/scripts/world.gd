@@ -21,10 +21,16 @@ var material_cache: Dictionary = {}
 var box_mesh_cache: Dictionary = {}
 var plaster_material_cache: Dictionary = {}
 var world_clock := 0.0
+var active_vehicle: Node3D
+var vehicle_drive_speed := 0.0
 
 func _process(delta: float) -> void:
 	world_clock += delta
 	_update_day_cycle()
+	if Input.is_action_just_pressed("interact"):
+		_interact()
+	if active_vehicle != null:
+		_update_player_vehicle(delta)
 	for car in traffic_cars:
 		var speed := float(car.get_meta("speed"))
 		car.position.z += speed * delta
@@ -81,8 +87,99 @@ func _update_day_cycle() -> void:
 func _ready() -> void:
 	_build_environment()
 	_build_environment_details()
+	_build_district_landmarks()
 	_build_player()
 	_build_hud()
+
+func _update_player_vehicle(delta: float) -> void:
+	if active_vehicle == null:
+		return
+	var drive_input := player.get_drive_input()
+	var throttle := -drive_input.y
+	var steering := drive_input.x
+	vehicle_drive_speed = move_toward(vehicle_drive_speed, throttle * 13.0, 7.0 * delta)
+	if absf(vehicle_drive_speed) > 0.05:
+		active_vehicle.rotation.y += steering * delta * 1.15 * signf(vehicle_drive_speed)
+		var forward := -active_vehicle.global_transform.basis.z
+		active_vehicle.global_position += forward * vehicle_drive_speed * delta
+		for wheel in active_vehicle.find_children("Wheel_*", "Node3D", true, false):
+			(wheel as Node3D).rotate_x(-vehicle_drive_speed * delta / 0.345)
+	player.global_position = active_vehicle.global_position + Vector3(0, 0.22, 0)
+	if active_vehicle.global_position.x < -5.3:
+		active_vehicle.global_position.x = -5.3
+	elif active_vehicle.global_position.x > 5.3:
+		active_vehicle.global_position.x = 5.3
+	if active_vehicle.global_position.z < -65.0:
+		active_vehicle.global_position.z = -65.0
+	elif active_vehicle.global_position.z > 105.0:
+		active_vehicle.global_position.z = 105.0
+
+func _toggle_vehicle() -> bool:
+	if player.is_driving():
+		var vehicle_position := active_vehicle.global_position
+		player.exit_vehicle(vehicle_position + Vector3(2.0, 0.0, 0.0))
+		if active_vehicle != null:
+			active_vehicle.set_meta("speed", 4.2)
+			traffic_cars.append(active_vehicle)
+		active_vehicle = null
+		vehicle_drive_speed = 0.0
+		mission_label.text = "خرجت من السيارة"
+		return true
+
+	var nearest_car: Node3D
+	var nearest_distance := INF
+	for car in traffic_cars:
+		var distance := player.global_position.distance_to(car.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_car = car
+	if nearest_car != null and nearest_distance <= 4.5:
+		traffic_cars.erase(nearest_car)
+		active_vehicle = nearest_car
+		vehicle_drive_speed = 0.0
+		player.enter_vehicle(active_vehicle)
+		player.global_position = active_vehicle.global_position + Vector3(0, 0.22, 0)
+		mission_label.text = "قد السيارة: الأسهم أو WASD • تفاعل للخروج"
+		return true
+	return false
+
+func _build_district_landmarks() -> void:
+	# A small neighborhood mosque with a courtyard, dome and minaret.
+	var mosque := Node3D.new()
+	mosque.position = Vector3(-27.0, 0.0, 8.0)
+	add_child(mosque)
+	_box(mosque, Vector3(12.0, 3.8, 10.0), Vector3(0, 1.9, 0), Color(0.82, 0.76, 0.63))
+	_box(mosque, Vector3(13.0, 0.35, 11.0), Vector3(0, 3.95, 0), Color(0.48, 0.40, 0.30))
+	for x in [-3.8, -1.3, 1.3, 3.8]:
+		_box(mosque, Vector3(1.15, 2.0, 0.16), Vector3(x, 1.75, -5.08), Color(0.12, 0.25, 0.27), 0.35)
+	var dome_mesh := SphereMesh.new()
+	dome_mesh.radius = 2.35
+	dome_mesh.height = 2.2
+	var dome := MeshInstance3D.new()
+	dome.mesh = dome_mesh
+	dome.position = Vector3(0, 5.0, 0)
+	dome.material_override = _material(Color(0.67, 0.58, 0.40), 0.62, 0.12)
+	mosque.add_child(dome)
+	var minaret := MeshInstance3D.new()
+	var minaret_mesh := CylinderMesh.new()
+	minaret_mesh.top_radius = 0.34
+	minaret_mesh.bottom_radius = 0.58
+	minaret_mesh.height = 9.0
+	minaret.mesh = minaret_mesh
+	minaret.position = Vector3(7.0, 4.5, 2.0)
+	minaret.material_override = _material(Color(0.78, 0.70, 0.56))
+	mosque.add_child(minaret)
+	_box(mosque, Vector3(1.2, 0.22, 1.2), Vector3(7.0, 8.9, 2.0), Color(0.64, 0.53, 0.36))
+	# Simple bus stop shelter marking a second city activity zone.
+	var bus_stop := Node3D.new()
+	bus_stop.position = Vector3(12.0, 0.0, 55.0)
+	add_child(bus_stop)
+	_box(bus_stop, Vector3(7.0, 0.18, 2.8), Vector3(0, 0.12, 0), Color(0.46, 0.42, 0.34))
+	_box(bus_stop, Vector3(7.0, 0.16, 2.8), Vector3(0, 2.8, 0), Color(0.66, 0.22, 0.12))
+	for x in [-3.1, 3.1]:
+		_box(bus_stop, Vector3(0.14, 2.7, 0.14), Vector3(x, 1.4, 0), Color(0.30, 0.29, 0.26), 0.62)
+	_box(bus_stop, Vector3(5.8, 0.9, 0.10), Vector3(0, 1.15, -1.28), Color(0.15, 0.24, 0.25), 0.42)
+	_box(bus_stop, Vector3(1.0, 0.08, 0.08), Vector3(0, 2.25, -1.36), Color(0.86, 0.76, 0.57))
 
 func _material(color: Color, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
 	var key := "%s|%.3f|%.3f" % [color.to_html(true), roughness, metallic]
@@ -544,14 +641,16 @@ func _add_touch_controls(layer: CanvasLayer) -> void:
 		button.button_down.connect(func(): player.set_touch_direction(item[2]))
 		button.button_up.connect(func(): player.set_touch_direction(Vector2.ZERO))
 	var action := Button.new()
-	action.text = "تفاعل"
+	action.text = "تفاعل / قيادة"
 	action.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	action.position = Vector2(-150, -112)
-	action.size = Vector2(125, 64)
+	action.position = Vector2(-164, -112)
+	action.size = Vector2(145, 64)
 	layer.add_child(action)
 	action.pressed.connect(_interact)
 
 func _interact() -> void:
+	if _toggle_vehicle():
+		return
 	var nearest_distance := INF
 	var nearest_stall: Node3D
 	for stall in vendor_stalls:
