@@ -17,11 +17,16 @@ jobs:
   validate:
     name: Parse scripts and run main scene
     runs-on: ubuntu-24.04
-    container:
-      image: barichello/godot-ci:4.3
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install Godot 4.3
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: false
 
       - name: Import project and validate resources
         run: godot --headless --editor --path godot --quit
