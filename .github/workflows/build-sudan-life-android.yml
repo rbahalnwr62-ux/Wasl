@@ -31,10 +31,31 @@ jobs:
           packages: "platform-tools"
 
       - name: Install Android SDK components
+        shell: bash
         run: |
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
+          set -euo pipefail
+          sdkmanager --install \
+            "platform-tools" \
+            "build-tools;34.0.0" \
+            "platforms;android-34" \
+            "cmdline-tools;latest" \
+            "cmake;3.10.2.4988404" \
+            "ndk;23.2.8568313"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/23.2.8568313" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/23.2.8568313" >> "$GITHUB_ENV"
+
+      - name: Verify Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "$JAVA_HOME/bin/java"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          test -d "$ANDROID_HOME/platforms/android-34"
+          test -d "$ANDROID_HOME/cmdline-tools/latest"
+          test -d "$ANDROID_HOME/cmake/3.10.2.4988404"
+          test -d "$ANDROID_HOME/ndk/23.2.8568313"
+          echo "Android SDK, Build Tools, CMake, NDK, and Java are present."
 
       - name: Install Godot 4.3 and Android export templates
         uses: chickensoft-games/setup-godot@v2
@@ -55,6 +76,7 @@ jobs:
             -keypass android \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
+          test -s "$HOME/.android/debug.keystore"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
@@ -69,29 +91,31 @@ jobs:
             exit 1
           fi
           godot --headless --path godot --quit-after 3 2>&1 | tee /tmp/godot-runtime.log
-          # Godot 4.3's headless dummy renderer emits this known mesh-query
-          # diagnostic for shader-driven procedural meshes. It is not a GDScript
-          # or scene-load failure; keep failing on every other runtime error.
           runtime_errors="$(grep -E '^(ERROR:|SCRIPT ERROR:)' /tmp/godot-runtime.log | grep -Fv 'ERROR: Parameter "m" is null.' || true)"
           if [ -n "$runtime_errors" ]; then
-            printf '%s\n' "$runtime_errors"
+            printf '%s\\n' "$runtime_errors"
             echo "Godot reported runtime errors."
             exit 1
           fi
 
       - name: Export debug APK
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p godot/build
-          godot --headless --verbose --path godot --export-debug "Android" build/SudanLife3D.apk 2>&1 | tee /tmp/godot-export.log
+          godot --headless --verbose --path godot --export-debug "Android" godot/build/SudanLife3D.apk 2>&1 | tee /tmp/godot-export.log
           if grep -E "^(ERROR:|SCRIPT ERROR:)" /tmp/godot-export.log; then
             echo "Godot reported Android export errors."
             exit 1
           fi
 
       - name: Verify APK output
+        shell: bash
         run: |
+          set -euo pipefail
           test -s godot/build/SudanLife3D.apk
           file godot/build/SudanLife3D.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose godot/build/SudanLife3D.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
