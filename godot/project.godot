@@ -3,6 +3,7 @@ config_version=5
 
 [application]
 config/name="السودان الواقعي - Sudan Life 3D"
+config/icon="res://assets/sudan_life_icon.png"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="لعبة عالم مفتوح مستوحاة من السودان"
