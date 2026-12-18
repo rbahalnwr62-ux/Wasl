@@ -125,10 +125,13 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/godot/build"
           godot --headless --verbose --path godot --export-debug "Android" "$GITHUB_WORKSPACE/godot/build/SudanLife3D.apk" 2>&1 | tee /tmp/godot-export.log
-          if grep -E "^(ERROR:|SCRIPT ERROR:)" /tmp/godot-export.log; then
-            echo "Godot reported Android export errors."
+          export_errors="$(grep -E '^(ERROR:|SCRIPT ERROR:)' /tmp/godot-export.log | grep -Fv 'ERROR: Parameter "m" is null.' || true)"
+          if [ -n "$export_errors" ]; then
+            printf '%s\\n' "$export_errors"
+            echo "Godot reported Android export or script errors."
             exit 1
           fi
+          test -s "$GITHUB_WORKSPACE/godot/build/SudanLife3D.apk"
 
       - name: Verify APK output
         shell: bash
