@@ -75,3 +75,43 @@ These are quality tiers, not guarantees for every phone. Actual compatibility mu
 ## Important distinction
 
 The existing Flutter APK is the separate 2D Sudan Life prototype. The existing `godot/` directory is a separate Godot 3D prototype. Neither is an Unreal Engine build. This document records the migration plan; it does not convert either project automatically.
+
+
+## Visual target: grounded open-world realism
+
+The art direction aims for a grounded, cinematic urban atmosphere inspired by the visual mood and environmental density of GTA IV, while remaining an original Sudanese setting. This is an aspiration for selected scenes and high-end devices, not a promise of parity with a console/PC title on every phone.
+
+### Environment art
+- Build a carefully composed first district rather than a huge empty map.
+- Use believable building proportions, varied facades, balconies, shop signs, street clutter, sidewalks, road markings, and locally inspired architecture.
+- Create a recognizable Nile waterfront with layered riverbank detail, boats as appropriate, distant skyline silhouettes, and atmospheric depth.
+- Use authored materials with physically plausible roughness, surface variation, and restrained weathering. Avoid repeating obvious texture tiles.
+- Use high-quality hero assets for close-up locations and optimized modular assets for background streets.
+
+### Lighting and atmosphere
+- Establish a consistent real-world scale and exposure.
+- Create a warm, dusty daytime look and a distinct night lighting pass with practical street and shop lights.
+- Use baked/static lighting where it offers the best mobile quality-cost balance; limit dynamic shadows to important nearby objects.
+- Add restrained fog, color grading, and ambient effects only where supported by device performance.
+- Water reflections and wet-surface effects must have scalable fallbacks.
+
+### Character and vehicles
+- Use original or properly licensed, realistic character and vehicle assets.
+- Prioritize believable proportions, animation quality, foot placement, vehicle suspension, steering, and camera response.
+- Use lower-cost animation and mesh LODs at distance; reserve high detail for nearby characters and vehicles.
+- Do not use GTA IV models, textures, audio, maps, names, or other proprietary assets.
+
+### Quality tiers
+- Low: simplified materials, short view distance, minimal dynamic shadows, sparse crowds and traffic.
+- Medium: improved material detail, moderate foliage/crowd density, selective shadows.
+- High: richer materials, longer view distance, denser ambient activity, improved reflections where affordable.
+- Ultra: reserved for devices that pass profiling; higher-resolution assets and effects, never enabled solely based on a device marketing label.
+
+## Visual quality acceptance tests
+
+- [ ] No obvious texture stretching or repeated modular patterns in the hero streets.
+- [ ] Buildings, roads, vehicles, and characters share consistent scale.
+- [ ] Day and night scenes remain readable without excessive bloom or crushed shadows.
+- [ ] LOD transitions and world streaming are not distracting during normal play.
+- [ ] Each quality tier is measured on physical devices for frame pacing, memory, and thermal behavior.
+- [ ] All shipped art, sound, and fonts have documented usage rights.
