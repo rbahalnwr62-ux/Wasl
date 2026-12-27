@@ -209,3 +209,5 @@ class SudanWorldPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant SudanWorldPainter old) => old.player!=player || old.car!=car || old.day!=day;
 }
+
+// APK build workflow trigger.
